@@ -1,0 +1,50 @@
+import "fonts/Inter-Regular.otf";
+import "fonts/Inter-SemiBold.otf";
+import "fonts/Inter-Bold.otf";
+import "fonts/Inter-ExtraBold.otf";
+import { Ui } from "state.slint";
+import { ProductView, IdleView } from "stage.slint";
+import { SettingsPanel, LoginBox } from "settings.slint";
+import { Palette } from "std-widgets.slint";
+export * from "types.slint";
+export { Ui }
+
+export component MainWindow inherits Window {
+    title: "Smart Price Display";
+    icon: @image-url("../assets/icon.png");
+    background: white;
+    preferred-width: 1280px; preferred-height: 720px; min-width: 640px; min-height: 400px;
+    in property <bool> topmost;
+    always-on-top: topmost && !Ui.panel;
+    default-font-family: "Inter";
+    callback dev-key(string, bool, bool, bool);
+
+    // Клавиши обрабатывает Raw Input; здесь только удержание фокуса (и ввод при разработке вне Windows).
+    keys := FocusScope {
+        key-pressed(e) => { root.dev-key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift); return accept; }
+    }
+    forward-focus: keys;
+    public function focus-stage() { keys.focus(); }
+
+    TouchArea {
+        x: 0; y: 0; width: root.width; height: root.height;
+        mouse-cursor: Ui.cfg.system.hide-cursor && Ui.cfg.system.fullscreen ? none : default;
+        clicked => { keys.focus(); if (Ui.preview) { Ui.act("preview-end", ""); } }
+        IdleView { x: 0; y: 0; width: root.width; height: root.height; cfg: Ui.cfg; visible: pv.opacity < 1 && !(Ui.panel && !Ui.preview); }
+        pv := ProductView {
+            x: 0; y: 0; width: root.width; height: root.height;
+            visible: self.opacity > 0 && !(Ui.panel && !Ui.preview);
+            opacity: Ui.screen != 0 ? 1 : 0;
+            animate opacity { duration: Ui.cfg.anim.on ? 220ms : 0ms; }
+            cfg: Ui.cfg; data: Ui.product; price-text: Ui.price-text; t: Ui.t; screen: Ui.screen; progress: Ui.progress;
+            msg-title: Ui.msg-title; msg-text: Ui.msg-text; hint: Ui.hint;
+        }
+        if Ui.typing != "" && !Ui.panel: Rectangle {
+            width: tl.preferred-width; height: tl.preferred-height; border-radius: 24px; background: Ui.cfg.display.dark ? #0c1814f2 : #fffffff2; border-width: 1px; border-color: Ui.cfg.display.accent; drop-shadow-blur: 40px; drop-shadow-color: #00a86b30;
+            tl := HorizontalLayout { padding: 34px; padding-left: 60px; padding-right: 60px;
+                Text { text: Ui.typing; color: Ui.cfg.display.name-color; font-size: 72px; font-weight: 700; letter-spacing: 6px; } }
+        }
+    }
+    if Ui.panel && !Ui.preview: SettingsPanel { width: 100%; height: 100%; }
+    if Ui.login: LoginBox { width: 100%; height: 100%; }
+}

@@ -1,0 +1,86 @@
+import { Cfg, ProductData, Row, LogRow, MediaItem, Diag } from "types.slint";
+// Общее состояние: заполняется из Rust (src/app.rs).
+export global Ui {
+    // Экран покупателя
+    in property <Cfg> cfg;               // действующие настройки (или черновик при предпросмотре)
+    in property <int> screen;            // 0 ожидание, 1 поиск, 2 товар, 3 не найден, 4 ошибка связи, 5 цена не задана
+    in property <ProductData> product;
+    in property <string> price-text;     // текущее значение счётчика Count Up
+    in property <float> t;               // мс от начала показа
+    in property <float> progress: 1;     // остаток времени показа
+    in property <string> msg-title;
+    in property <string> msg-text;
+    in property <string> hint;
+    in property <string> idle-title;
+    in property <string> idle-sub;
+    in property <string> typing;
+    in property <string> clock;
+    in property <string> date;
+    in property <bool> pulse;
+    in property <bool> warn-offline;
+    in property <bool> night;            // ночной режим ожидания
+    in property <bool> idle-fade: true;  // смена языка подсказки
+    in property <string> status-text;    // строка состояния на экране ожидания
+    in property <image> logo;
+    in property <bool> has-logo;
+    in property <image> img-a;
+    in property <image> img-b;
+    in property <bool> show-b;
+    in property <bool> has-img;
+    in property <image> video;
+    in property <bool> has-video;
+    in property <bool> preview;
+
+    // Панель администратора
+    in-out property <Cfg> d;             // черновик
+    in property <Cfg> saved;
+    in-out property <int> page;
+    in property <bool> panel;
+    in property <bool> login;
+    in-out property <string> login-error;
+    in property <bool> has-admin;
+    in-out property <string> srv-password;
+    in property <bool> srv-password-set;
+    in property <string> test-result;
+    in property <int> test-state;        // 0 нет, 1 идёт, 2 успех, 3 ошибка
+    in property <[Row]> test-prices;
+    in property <[string]> known-prices;
+    in property <[Row]> status;
+    in property <[Row]> kpis;
+    in property <[int]> hours;
+    in property <int> hours-max: 1;
+    in property <[Row]> recent;
+    in property <[Row]> missing;
+    in property <[Diag]> diag;
+    in property <[Row]> ports;
+    in property <[Row]> scan-log;
+    in property <string> last-device;
+    in property <[string]> voices;
+    in-out property <int> voice-index;
+    in property <string> tts-error;
+    in property <[MediaItem]> media;
+    in property <bool> media-dirty;
+    in property <string> logo-path;
+    in property <[string]> profiles;
+    in property <[LogRow]> logs;
+    in property <bool> autostart;
+    in property <[string]> monitors;
+    in property <string> toast;
+    in property <int> toast-kind;
+    in property <string> version;
+    in property <string> data-dir;
+    in property <string> update-result;
+    in property <int> update-state;      // 0 нет, 1 проверка, 2 доступно, 3 скачивание, 4 установка, 5 ошибка
+    in property <float> update-progress;
+    in property <string> update-version;
+    in property <string> update-notes;
+
+    callback act(string, string);
+    // Гладкий фон с пятнами цвета акцента: рисуется в Rust (media/backdrop.rs)
+    pure callback backdrop(color, color, color, int, int, bool) -> image;
+    pure callback grain() -> image;
+    // Установленный шрифт или встроенный Inter
+    pure callback font(string) -> string;
+    pure callback hex(color) -> string;
+    pure callback unhex(string, color) -> color;
+}

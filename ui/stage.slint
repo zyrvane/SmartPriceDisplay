@@ -1,0 +1,481 @@
+// Экран покупателя: минимализм, матовое стекло, белый и нефритовый.
+import { Cfg, ProductData, Tile } from "types.slint";
+import { Ui } from "state.slint";
+
+global Fx {
+    // Прогресс 0..1 с мягким торможением (ease-out cubic)
+    public pure function p(t: float, delay: float, dur: float, speed: float) -> float {
+        return 1 - pow(1 - clamp((t * speed - delay) / max(dur, 1), 0, 1), 3);
+    }
+    // Лёгкий перелёт для «выскакивающих» элементов (ease-out back)
+    public pure function pop(t: float, delay: float, dur: float, speed: float) -> float {
+        let x = clamp((t * speed - delay) / max(dur, 1), 0, 1);
+        return 1 + 2.2 * pow(x - 1, 3) + 1.2 * pow(x - 1, 2);
+    }
+    public pure function op(fx: int, p: float) -> float { return fx == 0 ? 1 : (fx == 2 ? min(1, p * 2) : p); }
+    public pure function sc(fx: int, p: float) -> float { return fx == 2 ? 0.6 + 0.4 * p : (fx == 4 ? 0.94 + 0.06 * p : 1); }
+    public pure function off(fx: int, p: float) -> float { return fx == 3 ? 1 - p : (fx == 4 ? (1 - p) * 0.35 : 0); }
+}
+
+// Фон: светлый градиент, мягкое сияние и чёткие нефритовые фигуры.
+export component Backdrop inherits Image {
+    in property <Cfg> cfg;
+    source: Ui.backdrop(cfg.display.bg1, cfg.display.bg2, cfg.display.accent, self.width / 1px, self.height / 1px, false);
+    image-fit: fill;
+}
+
+// Матовое стекло. Должно лежать прямо в корне экрана: размытая копия фона
+// сдвигается на собственные x/y и совпадает с фоном под панелью.
+export component Glass inherits Rectangle {
+    in property <Cfg> cfg;
+    in property <length> vw;
+    in property <length> vh;
+    in property <length> radius: 28px;
+    in property <float> tint: cfg.display.card.alpha / 255;   // непрозрачность белой заливки
+    in property <length> lift: 30px;                           // мягкость тени
+    in property <float> sheen: -1;                             // проход блика: 0..1, вне диапазона — нет
+    property <bool> dk: cfg.display.dark;
+    shadow := Rectangle {
+        border-radius: root.radius;
+        background: root.cfg.display.card.with-alpha(0.25);
+        drop-shadow-color: root.cfg.display.dark ? #00000066 : root.cfg.display.accent.with-alpha(0.16);
+        drop-shadow-blur: root.lift; drop-shadow-offset-y: root.lift * 0.35;
+    }
+    body := Rectangle {
+        border-radius: root.radius;
+        clip: true;
+        Image {
+            x: -root.x; y: -root.y; width: root.vw; height: root.vh; image-fit: fill;
+            source: Ui.backdrop(root.cfg.display.bg1, root.cfg.display.bg2, root.cfg.display.accent, root.vw / 1px, root.vh / 1px, true);
+        }
+        if root.dk: Rectangle { background: @linear-gradient(170deg, root.cfg.display.bg1.with-alpha(0.38) 0%, root.cfg.display.bg1.with-alpha(0.58) 100%); }
+        Rectangle { background: @linear-gradient(170deg, root.cfg.display.card.with-alpha(min(1, root.tint + 0.12)) 0%, root.cfg.display.card.with-alpha(root.tint) 55%, root.cfg.display.card.with-alpha(max(0, root.tint - 0.08)) 100%); }
+        Image { width: parent.width; height: parent.height; source: Ui.grain(); horizontal-tiling: repeat; vertical-tiling: repeat; image-fit: preserve; }
+        // Свет сверху: тонкая светлая полоса у верхнего края
+        Rectangle { y: 0; height: min(parent.height * 0.4, 160px); background: @linear-gradient(180deg, (root.dk ? #ffffff1c : #ffffff73) 0%, #ffffff00 100%); }
+        if root.sheen > 0 && root.sheen < 1: Rectangle {
+            width: max(120px, parent.width * 0.22); height: parent.height * 1.6; y: -parent.height * 0.3;
+            x: -self.width + (parent.width + self.width * 2) * root.sheen;
+            transform-rotation: 18deg;
+            background: @linear-gradient(90deg, #ffffff00 0%, #ffffffa0 50%, #ffffff00 100%);
+            opacity: root.dk ? 0.22 : 0.85;
+        }
+        @children
+    }
+    // Кромка: светлее со стороны источника света (сверху слева)
+    Rectangle {
+        border-radius: root.radius; border-width: 1.5px;
+        border-color: root.dk ? @linear-gradient(140deg, #ffffff59 0%, #ffffff14 40%, #ffffff0a 60%, #ffffff38 100%) : @linear-gradient(140deg, #ffffffff 0%, #ffffff60 40%, #ffffff30 60%, #ffffffd0 100%);
+    }
+}
+
+export component Bars inherits Rectangle {
+    in property <brush> ink: white;
+    private property <[int]> w: [3,1,2,1,1,3,1,2,2,1,1,1,3,2,1,1,2,3,1,1,2,1,3,1,1,2,1,3];
+    HorizontalLayout {
+        spacing: root.width / 46;
+        for n in root.w: Rectangle { horizontal-stretch: n; min-width: 1px; background: root.ink; border-radius: 1px; }
+    }
+}
+
+// Тонкие линейные значки 24×24
+export component Glyph inherits Path {
+    in property <int> n;
+    in property <brush> ink;
+    viewbox-width: 24; viewbox-height: 24; stroke: ink; stroke-width: 1.6px; fill: transparent;
+    commands: [
+        "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4.5 4.5M8.6 9.2a2.6 2.6 0 0 1 4.8 1.2c0 1.6-2.4 2-2.4 3.4M11 16.2v.1",
+        "M2.5 8.5a14 14 0 0 1 19 0M5.5 12a9.5 9.5 0 0 1 13 0M8.6 15.4a5 5 0 0 1 6.8 0M12 19v.1M3 3l18 18",
+        "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0l-7.2-7.2V4h9.4l7.8 7.8a2 2 0 0 1 0 2.8zM8 8.5v.1",
+        "M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7.5 8v8M10 8v8M12.5 8v8M15.5 8v8",
+    ][root.n];
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <Cfg> cfg;
+    in property <float> s;
+    in property <bool> solid;
+    border-radius: self.height / 2;
+    background: solid ? cfg.display.accent : cfg.display.accent.with-alpha(0.12);
+    border-width: solid ? 0 : 1px; border-color: cfg.display.accent.with-alpha(0.28);
+    width: lbl.preferred-width + 30px * s; height: lbl.preferred-height + 12px * s;
+    lbl := Text {
+        text: root.text; color: root.solid ? white : root.cfg.display.price-color; font-family: Ui.font(root.cfg.display.font);
+        font-weight: 600; font-size: max(8px, root.cfg.display.info-size * 0.78px * root.s); letter-spacing: 0.4px * root.s;
+    }
+}
+
+component TileView inherits Rectangle {
+    in property <Tile> t;
+    in property <Cfg> cfg;
+    in property <float> s;
+    in property <float> p: 1;
+    property <color> dot: t.kind == 1 ? cfg.display.accent : (t.kind == 2 ? #e8a317 : (cfg.display.dark ? #5b6d66 : #c9d6d0));
+    opacity: p;
+    border-radius: 18px * s;
+    background: cfg.display.dark ? #ffffff12 : #ffffff8c;
+    border-width: 1px; border-color: cfg.display.dark ? #ffffff1f : #ffffffd9;
+    drop-shadow-color: cfg.display.accent.with-alpha(0.08); drop-shadow-blur: 14px * s; drop-shadow-offset-y: 4px * s;
+    min-height: col.preferred-height;
+    col := VerticalLayout {
+        y: (1 - root.p) * 14px * root.s;
+        padding: 16px * root.s; padding-left: 20px * root.s; padding-right: 20px * root.s; spacing: 6px * root.s;
+        HorizontalLayout { spacing: 8px * root.s;
+            if root.t.kind != 0: VerticalLayout { alignment: center; Rectangle { width: 9px * root.s; height: self.width; border-radius: self.width / 2; background: root.dot; } }
+            Text { text: root.t.label; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); font-size: max(8px, root.cfg.display.info-size * 0.8px * root.s); overflow: elide; horizontal-stretch: 1; }
+        }
+        Text {
+            text: root.t.value; color: root.t.kind == 3 ? root.cfg.display.info-color : (root.t.kind == 0 ? root.cfg.display.name-color : root.cfg.display.price-color);
+            font-family: Ui.font(root.cfg.display.font); font-weight: 650; font-size: max(9px, root.cfg.display.info-size * 1.05px * root.s); overflow: elide;
+        }
+    }
+}
+
+// Верхняя строка: логотип или название магазина, часы, связь
+component TopBar inherits Rectangle {
+    in property <Cfg> cfg;
+    in property <float> s;
+    in property <bool> clock: true;
+    height: 64px * s;
+    if Ui.has-logo: Image {
+        x: 0; height: parent.height; width: parent.width * 0.4; source: Ui.logo;
+        image-fit: contain; horizontal-alignment: left;
+    }
+    if !Ui.has-logo && root.cfg.display.store-name != "": Text {
+        x: 0; height: parent.height; vertical-alignment: center; text: root.cfg.display.store-name;
+        color: root.cfg.display.name-color; font-family: Ui.font(root.cfg.display.font); font-weight: 700; font-size: 30px * root.s; letter-spacing: -0.3px * root.s;
+    }
+    if root.clock: HorizontalLayout {
+        x: parent.width - self.preferred-width; height: parent.height; spacing: 14px * root.s;
+        VerticalLayout { alignment: center;
+            Rectangle { width: 10px * root.s; height: self.width; border-radius: self.width / 2;
+                background: Ui.warn-offline ? #e5484d : root.cfg.display.accent;
+                drop-shadow-color: self.background; drop-shadow-blur: 8px * root.s; }
+        }
+        Text { text: Ui.clock; vertical-alignment: center; color: root.cfg.display.name-color; font-family: Ui.font(root.cfg.display.font); font-weight: 600; font-size: 30px * root.s; }
+    }
+}
+
+export component Logo inherits Rectangle {
+    in property <int> pos;      // 0 слева сверху … 5 справа снизу, 6 центр
+    in property <int> pct;
+    in property <length> pad;
+    img := Image {
+        source: Ui.logo; image-fit: contain;
+        width: root.width * sqrt(root.pct / 100) * 0.8;
+        height: root.height * sqrt(root.pct / 100) * 0.55;
+        horizontal-alignment: (root.pos == 0 || root.pos == 3) ? left : ((root.pos == 2 || root.pos == 5) ? right : center);
+        vertical-alignment: root.pos <= 2 ? top : (root.pos == 6 ? center : bottom);
+        x: (root.pos == 0 || root.pos == 3) ? root.pad : ((root.pos == 2 || root.pos == 5) ? root.width - self.width - root.pad : (root.width - self.width) / 2);
+        y: root.pos <= 2 ? root.pad : (root.pos == 6 ? (root.height - self.height) / 2 : root.height - self.height - root.pad);
+    }
+}
+
+export component ProductView inherits Rectangle {
+    in property <Cfg> cfg;
+    in property <ProductData> data;
+    in property <string> price-text;
+    in property <float> t: 100000;
+    in property <int> screen: 2;
+    in property <float> progress: 1;
+    in property <string> msg-title;
+    in property <string> msg-text;
+    in property <string> hint;
+
+    private property <float> unit: max(self.width / 1px, self.height / 1px) / 1920;
+    private property <float> unit2: min(self.width / 1px, self.height / 1px) / 1080;
+    out property <float> s: (cfg.display.auto-scale ? min(unit, unit2) : 1) * cfg.display.scale;
+    private property <bool> portrait: self.height > self.width * 1.05;
+    private property <length> pad: cfg.display.margin * 1px * s;
+    private property <bool> centered: cfg.display.align == 1;
+    private property <TextHorizontalAlignment> ha: centered ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
+    private property <LayoutAlignment> la: centered ? LayoutAlignment.center : LayoutAlignment.start;
+    private property <bool> with-price: screen == 2;
+    private property <float> on: cfg.anim.on ? 1 : 0;
+    private property <float> cp: cfg.anim.on ? Fx.p(t, 0, 380, cfg.anim.speed) : 1;
+    private property <float> np: cfg.anim.on ? Fx.p(t, cfg.anim.name-delay, cfg.anim.name-ms, cfg.anim.speed) : 1;
+    private property <float> pp: cfg.anim.on ? Fx.p(t, cfg.anim.price-delay, cfg.anim.price-ms, cfg.anim.speed) : 1;
+    private property <float> ip: cfg.anim.on ? Fx.p(t, cfg.anim.info-delay, cfg.anim.info-ms, cfg.anim.speed) : 1;
+    private property <float> bp: cfg.anim.on ? Fx.pop(t, cfg.anim.price-delay + cfg.anim.price-ms * 0.6, 420, cfg.anim.speed) : 1;
+    private property <float> sheen: cfg.anim.on && cfg.anim.glow && screen == 2 ? (t * cfg.anim.speed - 160) / 1100 : -1;
+
+    clip: true;
+    Backdrop { x: 0; y: 0; width: root.width; height: root.height; cfg: root.cfg; }
+
+    private property <length> top-h: cfg.display.show-topbar ? 64px * s + pad * 0.55 : 0px;
+    private property <length> foot-h: cfg.display.show-hint ? 70px * s : 0px;
+
+    if root.cfg.display.show-topbar: TopBar { x: root.pad; y: root.pad * 0.7; width: root.width - root.pad * 2; cfg: root.cfg; s: root.s; }
+
+    card := Glass {
+        cfg: root.cfg; vw: root.width; vh: root.height;
+        radius: root.cfg.display.radius * 1px * root.s; lift: 60px * root.s; sheen: root.sheen;
+        x: root.pad; width: root.width - 2 * root.pad;
+        y: root.pad + root.top-h + (1 - root.cp) * 26px * root.s;
+        height: root.height - 2 * root.pad - root.top-h - root.foot-h;
+        opacity: 0.35 + 0.65 * root.cp;
+
+        photo := Rectangle {
+            visible: root.data.has-photo && (root.screen == 2 || root.screen == 5);
+            x: root.pad * 0.7; y: root.pad * 0.7;
+            width: !self.visible ? 0px : (root.portrait ? card.width - root.pad * 1.4 : min(card.height - root.pad * 1.4, card.width * 0.34));
+            height: !self.visible ? 0px : (root.portrait ? card.height * 0.32 : card.height - root.pad * 1.4);
+            border-radius: 24px * root.s; background: #ffffff;
+            drop-shadow-color: root.cfg.display.accent.with-alpha(0.12); drop-shadow-blur: 24px * root.s;
+            Image { width: parent.width * 0.86; height: parent.height * 0.86; source: root.data.photo; image-fit: contain; opacity: root.ip; }
+        }
+
+        box := Rectangle {
+            x: (root.portrait || !photo.visible ? 0px : photo.x + photo.width) + root.pad * 0.85;
+            width: card.width - self.x - root.pad * 0.85;
+            y: (root.portrait && photo.visible ? photo.y + photo.height : 0px) + root.pad * 0.7;
+            height: card.height - self.y - root.pad * 0.8;
+
+            probe-price := Text { visible: false; text: root.data.price; font-family: Ui.font(root.cfg.display.font); font-weight: root.cfg.display.price-weight; font-size: max(6px, root.cfg.display.price-size * 1px * root.s); letter-spacing: -0.02 * root.cfg.display.price-size * 1px * root.s; }
+            probe-cur := Text { visible: false; text: root.data.currency; font-family: Ui.font(root.cfg.display.font); font-weight: 600; font-size: max(6px, root.cfg.display.currency-size * 1px * root.s); }
+            probe-name := Text { visible: false; text: root.data.name; font-family: Ui.font(root.cfg.display.font); font-weight: root.cfg.display.name-weight; font-size: max(6px, root.cfg.display.name-size * 1px * root.s); }
+            property <length> side: root.data.discount != "" && !root.portrait ? 260px * root.s : 0px;
+            property <float> pk: min(1, (self.width - self.side) / (probe-price.preferred-width + probe-cur.preferred-width + 30px * root.s + 1px));
+            property <float> nk: min(1, sqrt(2.4 / max(0.1, probe-name.preferred-width / self.width)));
+            property <int> cols: root.portrait ? 2 : (photo.visible ? 3 : 4);
+
+            col := VerticalLayout {
+                width: 100%;
+                property <float> fit: min(1, box.height / max(1px, self.preferred-height));
+                height: self.preferred-height;
+                y: root.cfg.display.valign == 0 ? (self.height * self.fit - self.height) / 2
+                    : (root.cfg.display.valign == 2 ? box.height - self.height * self.fit - (self.height - self.height * self.fit) / 2
+                    : (box.height - self.height) / 2);
+                transform-scale: self.fit;
+                spacing: root.cfg.display.gap * 1px * root.s;
+
+                if root.with-price || root.screen == 5: VerticalLayout {
+                    spacing: 16px * root.s;
+                    opacity: Fx.op(root.cfg.anim.name-fx * root.on, root.np);
+                    if root.data.chip != "": HorizontalLayout { alignment: root.la; Chip { text: root.data.chip; cfg: root.cfg; s: root.s; } }
+                    Text {
+                        
+                        text: root.data.name; wrap: word-wrap; horizontal-alignment: root.ha; color: root.cfg.display.name-color;
+                        font-family: Ui.font(root.cfg.display.font); font-weight: root.cfg.display.name-weight; line-height-factor: root.cfg.display.line-height;
+                        font-size: max(6px, root.cfg.display.name-size * 1px * root.s * box.nk); letter-spacing: -0.01 * root.cfg.display.name-size * 1px * root.s;
+                    }
+                    if root.cfg.display.show-barcode && root.data.code != "": Text {
+                        text: root.data.code; horizontal-alignment: root.ha; color: root.cfg.display.info-color; opacity: 0.85;
+                        font-family: Ui.font(root.cfg.display.font); font-size: max(6px, root.cfg.display.info-size * 0.8px * root.s); letter-spacing: 1.5px * root.s;
+                    }
+                }
+
+                if root.with-price: HorizontalLayout {
+                    alignment: root.centered ? LayoutAlignment.center : LayoutAlignment.space-between;
+                    spacing: 30px * root.s;
+                    Rectangle {
+                        height: pr.preferred-height; width: pr.preferred-width;
+                        pr := HorizontalLayout {
+                            y: (root.cfg.anim.price-fx == 3 || root.cfg.anim.price-fx == 4) ? Fx.off(root.cfg.anim.price-fx * root.on, root.pp) * 70px * root.s : 0px;
+                            opacity: Fx.op(root.cfg.anim.price-fx * root.on, root.pp);
+                            transform-scale: Fx.sc(root.cfg.anim.price-fx * root.on, root.pp);
+                            spacing: 18px * root.s;
+                            Text {
+                                text: root.price-text; min-width: probe-price.preferred-width * box.pk; horizontal-alignment: right;
+                                color: root.cfg.display.price-color; font-family: Ui.font(root.cfg.display.font); font-weight: root.cfg.display.price-weight;
+                                font-size: max(6px, root.cfg.display.price-size * 1px * root.s * box.pk);
+                                letter-spacing: -0.02 * root.cfg.display.price-size * 1px * root.s * box.pk;
+                            }
+                            VerticalLayout {
+                                alignment: end; spacing: 2px * root.s;
+                                padding-bottom: root.cfg.display.price-size * 0.16px * root.s * box.pk;
+                                Text { text: root.data.currency; color: root.cfg.display.price-color; font-family: Ui.font(root.cfg.display.font); font-weight: 600; font-size: max(6px, root.cfg.display.currency-size * 1px * root.s * box.pk); }
+                                if root.data.unit != "": Text { text: root.data.unit; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); font-size: max(6px, root.cfg.display.currency-size * 0.5px * root.s * box.pk); }
+                            }
+                        }
+                    }
+                    if root.data.discount != "": VerticalLayout {
+                        alignment: center; spacing: 12px * root.s;
+                        opacity: min(1, root.bp * 1.4);
+                        transform-scale: 0.6 + 0.4 * root.bp;
+                        HorizontalLayout { alignment: root.centered ? LayoutAlignment.center : LayoutAlignment.end;
+                            Rectangle {
+                                width: dl.preferred-width + 36px * root.s; height: dl.preferred-height + 14px * root.s; border-radius: self.height / 2;
+                                background: @linear-gradient(135deg, root.cfg.display.accent 0%, root.cfg.display.price-color 100%);
+                                drop-shadow-color: root.cfg.display.accent.with-alpha(0.35); drop-shadow-blur: 18px * root.s; drop-shadow-offset-y: 6px * root.s;
+                                dl := Text { text: root.data.discount; color: white; font-family: Ui.font(root.cfg.display.font); font-weight: 700; font-size: 40px * root.s; }
+                            }
+                        }
+                        HorizontalLayout { alignment: root.centered ? LayoutAlignment.center : LayoutAlignment.end;
+                            Rectangle {
+                                width: ol.preferred-width; height: ol.preferred-height;
+                                ol := Text { text: root.data.old-price; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); font-weight: 500; font-size: 36px * root.s; }
+                                Rectangle { y: parent.height * 0.52; height: max(1.5px, 2.5px * root.s); background: root.cfg.display.info-color; }
+                            }
+                        }
+                    }
+                }
+
+                if root.screen == 3 || root.screen == 4 || root.screen == 5: HorizontalLayout {
+                    alignment: root.la;
+                    spacing: 36px * root.s;
+                    opacity: root.np;
+                    if root.screen != 5: Rectangle {
+                        width: 132px * root.s; height: self.width; border-radius: self.width / 2;
+                        background: root.cfg.display.accent.with-alpha(0.10); border-width: 1px; border-color: root.cfg.display.accent.with-alpha(0.30);
+                        Glyph { width: 56px * root.s; height: self.width; n: root.screen == 3 ? 0 : 1; ink: root.cfg.display.price-color; stroke-width: 2.2px * root.s; }
+                    }
+                    VerticalLayout {
+                        alignment: center; spacing: 12px * root.s;
+                        Text { text: root.msg-title; wrap: word-wrap; horizontal-alignment: root.ha; color: root.screen == 5 ? root.cfg.display.price-color : root.cfg.display.name-color; font-family: Ui.font(root.cfg.display.font); font-weight: 700; font-size: 72px * root.s; letter-spacing: -0.8px * root.s; }
+                        if root.msg-text != "": Text { text: root.msg-text; wrap: word-wrap; horizontal-alignment: root.ha; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); font-size: 34px * root.s; }
+                        if root.screen != 5 && root.data.code != "": Text { text: root.data.code; horizontal-alignment: root.ha; color: root.cfg.display.info-color; opacity: 0.8; font-family: Ui.font(root.cfg.display.font); font-size: 26px * root.s; letter-spacing: 1.5px * root.s; }
+                    }
+                }
+
+                if root.data.note != "" && root.with-price: Text {
+                    text: root.data.note; wrap: word-wrap; horizontal-alignment: root.ha; color: root.cfg.display.name-color; opacity: root.ip;
+                    font-family: Ui.font(root.cfg.display.font); font-weight: 600; font-size: max(6px, root.cfg.display.info-size * 1.1px * root.s);
+                }
+                if root.data.stale != "" && root.with-price: HorizontalLayout {
+                    alignment: root.la;
+                    Rectangle {
+                        background: #fff4dbe6; border-width: 1px; border-color: #f0b44a; border-radius: self.height / 2;
+                        HorizontalLayout { padding: 12px * root.s; padding-left: 24px * root.s; padding-right: 24px * root.s;
+                            Text { text: root.data.stale; color: #7a4a00; font-family: Ui.font(root.cfg.display.font); font-weight: 600; font-size: 28px * root.s; } }
+                    }
+                }
+                if root.with-price && root.data.tiles.length > 0: GridLayout {
+                    spacing: 14px * root.s;
+                    for tl[i] in root.data.tiles: TileView {
+                        row: floor(i / box.cols); col: mod(i, box.cols);
+                        t: tl; cfg: root.cfg; s: root.s;
+                        p: root.cfg.anim.on ? Fx.p(root.t, root.cfg.anim.info-delay + i * 70, root.cfg.anim.info-ms, root.cfg.anim.speed) : 1;
+                    }
+                }
+            }
+
+            // Загрузка: скелет карточки с бегущим бликом
+            if root.screen == 1: VerticalLayout {
+                alignment: center; spacing: 26px * root.s;
+                for w[i] in [0.62, 0.40, 0.0, 0.48]: Rectangle {
+                    height: i == 2 ? 30px * root.s : (i == 3 ? 150px * root.s : 46px * root.s);
+                    HorizontalLayout { alignment: root.la;
+                        Rectangle {
+                            width: box.width * w; border-radius: 14px * root.s; clip: true;
+                            background: root.cfg.display.accent.with-alpha(0.10);
+                            Rectangle {
+                                width: parent.width * 0.5; x: -self.width + mod(root.t, 1300) / 1300 * (parent.width + self.width * 2);
+                                background: @linear-gradient(90deg, #ffffff00 0%, (root.cfg.display.dark ? #ffffff26 : #ffffffb0) 50%, #ffffff00 100%);
+                            }
+                        }
+                    }
+                }
+                Text { text: root.msg-title; horizontal-alignment: root.ha; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); font-size: 30px * root.s; }
+            }
+        }
+
+        if root.cfg.display.show-timer && root.screen != 1: Rectangle {
+            x: 0; y: parent.height - self.height; height: max(2px, 5px * root.s); width: parent.width * root.progress;
+            background: @linear-gradient(90deg, root.cfg.display.accent.with-alpha(0.4) 0%, root.cfg.display.accent 100%);
+            animate width { duration: 100ms; }
+        }
+    }
+
+    hint-probe := Text { x: 0; y: 0; visible: false; text: root.hint; font-family: Ui.font(root.cfg.display.font); font-size: 28px * root.s; }
+    if root.cfg.display.show-hint: HorizontalLayout {
+        x: root.pad; width: root.width - 2 * root.pad;
+        y: root.height - root.pad - root.foot-h + 10px * root.s; height: root.foot-h - 10px * root.s;
+        alignment: center; spacing: 14px * root.s;
+        VerticalLayout { alignment: center; Glyph { width: 34px * root.s; height: self.width; n: 3; ink: root.cfg.display.accent; stroke-width: 1.8px * root.s; } }
+        Text {
+            text: root.hint; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); vertical-alignment: center; overflow: elide;
+            font-size: 28px * root.s * max(0.55, min(1, (root.width - 2 * root.pad - 60px * root.s) / (hint-probe.preferred-width * 1.03 + 1px)));
+        }
+    }
+}
+
+export component IdleView inherits Rectangle {
+    in property <Cfg> cfg;
+    private property <float> s: min(max(self.width / 1px, self.height / 1px) / 1920, min(self.width / 1px, self.height / 1px) / 1080);
+    private property <ImageFit> fit: cfg.idle.fit == 0 ? ImageFit.cover : (cfg.idle.fit == 1 ? ImageFit.contain : ImageFit.fill);
+    private property <bool> ads: cfg.idle.mode == 1 && (Ui.has-img || Ui.has-video);
+    private property <length> pad: 56px * s;
+    clip: true;
+    background: cfg.idle.bg;
+
+    if !root.ads: Rectangle {
+        Backdrop { x: 0; y: 0; width: root.width; height: root.height; cfg: root.cfg; }
+        TopBar { x: root.pad; y: root.pad * 0.7; width: root.width - root.pad * 2; cfg: root.cfg; s: root.s; clock: root.cfg.idle.show-clock; }
+
+        panel := Glass {
+            cfg: root.cfg; vw: root.width; vh: root.height; radius: 44px * root.s; lift: 70px * root.s;
+            width: min(root.width - root.pad * 2, 900px * root.s); height: pcol.preferred-height;
+            x: (root.width - self.width) / 2; y: (root.height - self.height) / 2 + 10px * root.s;
+            pcol := VerticalLayout {
+                padding: 64px * root.s; padding-top: 60px * root.s; spacing: 30px * root.s; alignment: center;
+                HorizontalLayout { alignment: center;
+                    // Рамка сканера с уголками и проходящим лучом
+                    Rectangle {
+                        width: 380px * root.s; height: 210px * root.s;
+                        Rectangle { x: 34px * root.s; y: 40px * root.s; width: parent.width - 68px * root.s; height: parent.height - 80px * root.s;
+                            Bars { ink: root.cfg.display.name-color.with-alpha(0.88); } }
+                        for c[i] in [0, 1, 2, 3]: Path {
+                            x: mod(i, 2) == 0 ? 0 : parent.width - 44px * root.s; y: i < 2 ? 0 : parent.height - 44px * root.s;
+                            width: 44px * root.s; height: 44px * root.s; viewbox-width: 44; viewbox-height: 44;
+                            stroke: root.cfg.display.accent; stroke-width: 4px * root.s; fill: transparent;
+                            commands: ["M2 42V12a10 10 0 0 1 10-10h30", "M2 2h30a10 10 0 0 1 10 10v30", "M2 2v30a10 10 0 0 0 10 10h30", "M42 2v30a10 10 0 0 1-10 10H2"][i];
+                        }
+                        beam := Rectangle {
+                            x: 18px * root.s; width: parent.width - 36px * root.s; height: 4px * root.s; border-radius: 2px * root.s;
+                            background: @linear-gradient(90deg, root.cfg.display.accent.with-alpha(0) 0%, root.cfg.display.accent 20%, root.cfg.display.accent 80%, root.cfg.display.accent.with-alpha(0) 100%);
+                            drop-shadow-color: root.cfg.display.accent; drop-shadow-blur: 18px * root.s;
+                            y: Ui.pulse ? parent.height - 30px * root.s : 26px * root.s;
+                            animate y { duration: root.cfg.anim.on ? 1600ms : 0ms; easing: cubic-bezier(0.65, 0, 0.35, 1); }
+                        }
+                    }
+                }
+                VerticalLayout { spacing: 14px * root.s;
+                    opacity: Ui.idle-fade ? 1 : 0;
+                    animate opacity { duration: 320ms; easing: ease-in-out; }
+                    Text { text: Ui.idle-title; wrap: word-wrap; horizontal-alignment: center; color: root.cfg.display.name-color; font-family: Ui.font(root.cfg.display.font); font-weight: 700; font-size: 84px * root.s; letter-spacing: -1.6px * root.s; }
+                    Text { text: Ui.idle-sub; wrap: word-wrap; horizontal-alignment: center; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); font-size: 34px * root.s; }
+                }
+            }
+        }
+        // Состояние под панелью
+        HorizontalLayout {
+            y: panel.y + panel.height + 40px * root.s; height: 40px * root.s; width: root.width;
+            alignment: center; spacing: 12px * root.s;
+            VerticalLayout { alignment: center;
+                Rectangle { width: 10px * root.s; height: self.width; border-radius: self.width / 2;
+                    background: Ui.warn-offline ? #e5484d : root.cfg.display.accent;
+                    opacity: Ui.pulse ? 1 : 0.45; animate opacity { duration: 1600ms; easing: ease-in-out; } } }
+            Text { text: Ui.status-text; vertical-alignment: center; color: root.cfg.display.info-color; font-family: Ui.font(root.cfg.display.font); font-size: 24px * root.s; letter-spacing: 0.6px * root.s; }
+        }
+    }
+    if root.ads: Rectangle {
+        Image { width: parent.width; height: parent.height; source: Ui.img-a; image-fit: root.fit; opacity: Ui.has-img && !Ui.show-b ? 1 : 0; animate opacity { duration: root.cfg.idle.fade-ms * 1ms; easing: ease-in-out; } }
+        Image { width: parent.width; height: parent.height; source: Ui.img-b; image-fit: root.fit; opacity: Ui.has-img && Ui.show-b ? 1 : 0; animate opacity { duration: root.cfg.idle.fade-ms * 1ms; easing: ease-in-out; } }
+        Image { width: parent.width; height: parent.height; source: Ui.video; image-fit: root.fit; visible: Ui.has-video; }
+        if root.cfg.idle.show-hint: Rectangle {
+            y: parent.height - self.height - root.pad; height: 96px * root.s; width: min(parent.width - 2 * root.pad, hl.preferred-width);
+            background: root.cfg.display.dark ? #0c1814e6 : #ffffffe0; border-radius: self.height / 2; border-width: 1px; border-color: root.cfg.display.dark ? #ffffff26 : white;
+            drop-shadow-color: #00000030; drop-shadow-blur: 30px * root.s; drop-shadow-offset-y: 8px * root.s;
+            hl := HorizontalLayout {
+                padding-left: 40px * root.s; padding-right: 44px * root.s; spacing: 22px * root.s; alignment: center;
+                VerticalLayout { alignment: center; Glyph { width: 44px * root.s; height: self.width; n: 3; ink: root.cfg.display.accent; stroke-width: 2px * root.s; } }
+                Text { text: Ui.idle-sub; color: root.cfg.display.name-color; vertical-alignment: center; overflow: elide; font-family: Ui.font(root.cfg.display.font); font-weight: 600; font-size: 34px * root.s;
+                    opacity: Ui.idle-fade ? 1 : 0; animate opacity { duration: 320ms; } }
+            }
+        }
+        if root.cfg.idle.show-clock: Rectangle {
+            x: root.width - self.width - root.pad; y: root.pad;
+            width: cl.preferred-width; height: cl.preferred-height; border-radius: 22px * root.s; background: root.cfg.display.dark ? #0c1814e6 : #ffffffe0;
+            cl := HorizontalLayout { padding: 14px * root.s; padding-left: 26px * root.s; padding-right: 26px * root.s;
+                Text { text: Ui.clock; color: root.cfg.display.name-color; font-family: Ui.font(root.cfg.display.font); font-weight: 600; font-size: 40px * root.s; } }
+        }
+        if Ui.has-logo && root.cfg.idle.show-logo: Logo { width: root.width; height: root.height; pos: root.cfg.idle.logo-pos; pct: root.cfg.idle.logo-pct; pad: root.pad; }
+    }
+    // Ночной режим: экран почти гаснет, сканирование работает как обычно
+    if Ui.night: Rectangle {
+        background: black; opacity: root.cfg.system.night-level == 1 ? 1 : 0.86;
+        Text { y: parent.height - 90px * root.s; height: 40px * root.s; width: parent.width; horizontal-alignment: center; text: Ui.clock; color: #ffffff40; font-family: Ui.font(root.cfg.display.font); font-size: 28px * root.s; }
+    }
+}

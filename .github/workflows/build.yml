@@ -1,0 +1,38 @@
+name: Сборка
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Тесты
+        run: cargo test --locked
+      - name: Сборка
+        run: cargo build --release --locked
+      - name: Установщик
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\setup.iss
+      - name: Портативная версия
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pk\SmartPriceDisplay | Out-Null
+          Copy-Item target\release\SmartPriceDisplay.exe pk\SmartPriceDisplay\
+          Copy-Item docs\INSTALL.md pk\SmartPriceDisplay\README.txt
+          Set-Content pk\SmartPriceDisplay\portable.txt "Портативный режим: настройки хранятся в папке data рядом с программой."
+          Compress-Archive pk\SmartPriceDisplay dist\SmartPriceDisplay_Portable.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartPriceDisplay
+          path: dist/*

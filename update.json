@@ -1,0 +1,15 @@
+{
+  "version": "1.1.0",
+  "date": "2026-12-30",
+  "notes": "Тёмная тема экрана («Тёмный нефрит», «Графит») и тёмная панель настроек.",
+  "setup": {
+    "url": "https://zyrvane.github.io/SmartPriceDisplay/download/SmartPriceDisplay_Setup.exe",
+    "sha256": "e28fc2c7cf2ce427375661ee19c6ac799e692d55733f7f406cee2a68c98ca229",
+    "size": 10090510
+  },
+  "portable": {
+    "url": "https://zyrvane.github.io/SmartPriceDisplay/download/SmartPriceDisplay_Portable.zip",
+    "sha256": "b7c1a0a7a5bfca37d39e6fdbe2c3ab2eb55f7f0fe4d96d28a4edef7c96f8166c",
+    "size": 11772929
+  }
+}

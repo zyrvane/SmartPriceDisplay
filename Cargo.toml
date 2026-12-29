@@ -1,0 +1,55 @@
+[package]
+name = "smart-price-display"
+version = "1.1.0"
+edition = "2021"
+authors = ["zyrvane"]
+description = "Smart Price Display — терминал проверки цен"
+license = "MIT"
+
+[[bin]]
+name = "SmartPriceDisplay"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-femtovg", "renderer-software", "serde"] }
+i-slint-core = { version = "=1.19.1", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "macros", "io-util", "sync"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "charset"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serialport = { version = "4.10", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+argon2 = "0.6"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode"] }
+sha2 = "0.10"
+hex = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging",
+    "Win32_Media", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_Media_Speech", "Win32_Security", "Win32_Security_Cryptography",
+    "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_LibraryLoader", "Win32_System_Power",
+    "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1.34"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = true
+
+[profile.dev]
+debug = 0
+panic = "abort"

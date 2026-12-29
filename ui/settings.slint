@@ -1,0 +1,715 @@
+// Панель администратора. Стиль: строгий светлый интерфейс в духе настроек Windows 11.
+import { Button, LineEdit, SpinBox, ComboBox, Slider, Switch, ScrollView, Palette, AboutSlint } from "std-widgets.slint";
+import { Cfg, ProductData, Row, LogRow, MediaItem, Diag, Tile } from "types.slint";
+import { Ui } from "state.slint";
+import { ProductView } from "stage.slint";
+
+global C {
+    // Тема панели: 0 светлая, 1 тёмная, 2 как у экрана покупателя
+    out property <bool> dark: Ui.d.system.panel-theme == 1 || (Ui.d.system.panel-theme == 2 && Ui.d.display.dark);
+    out property <color> bg: dark ? #101715 : #f3f6f4;
+    out property <color> card: dark ? #19221f : #ffffff;
+    out property <color> line: dark ? #2a3531 : #e4ebe7;
+    out property <color> divider: dark ? #222c29 : #eef3f0;
+    out property <color> text: dark ? #e7efeb : #13221d;
+    out property <color> dim: dark ? #9aaba4 : #5d6f68;
+    out property <color> faint: dark ? #6f817a : #8a9a94;
+    out property <color> accent: dark ? #2ec98a : #00875f;
+    out property <color> accent-soft: dark ? #153629 : #e3f4ec;
+    out property <color> ok: dark ? #34c47f : #0e9960;
+    out property <color> bad: dark ? #f0697e : #c4314b;
+    out property <color> warn: dark ? #e8a63a : #b26a00;
+    out property <color> warn-soft: dark ? #3a2d15 : #fff3df;
+    out property <color> bad-soft: dark ? #3b1c22 : #fbe9ec;
+    out property <color> muted: dark ? #252f2c : #eef2f1;
+    out property <color> info: dark ? #84b4f0 : #1f5fae;
+    out property <color> info-soft: dark ? #1b2a3c : #e8f0fb;
+    out property <color> nav-sel: dark ? #24302c : #ffffff;
+    out property <color> nav-hover: dark ? #ffffff0d : #ffffff80;
+    out property <color> toast: dark ? #2c3b36 : #13221d;
+    out property <color> shadow: dark ? #00000059 : #0f3d2e0d;
+    out property <length> r: 10px;
+}
+
+component Card inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: 8px;
+    if root.title != "": HorizontalLayout { padding-left: 2px; spacing: 10px; alignment: start;
+        Text { text: root.title; color: C.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+        if root.note != "": Text { text: root.note; color: C.faint; font-size: 12.5px; vertical-alignment: center; }
+    }
+    Rectangle {
+        background: C.card; border-radius: C.r; border-width: 1px; border-color: C.line;
+        drop-shadow-color: C.shadow; drop-shadow-blur: 6px; drop-shadow-offset-y: 1px;
+        min-height: body.preferred-height - 1px;
+        clip: true;
+        body := VerticalLayout { y: -1px; @children }
+    }
+}
+// Строка настройки: название и пояснение слева, элемент справа. Разделитель сверху.
+component Line inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <length> ctl: 300px;
+    min-height: max(60px, l.preferred-height);
+    Rectangle { y: 0; height: 1px; background: C.divider; }
+    l := HorizontalLayout {
+        padding-left: 20px; padding-right: 18px; padding-top: 12px; padding-bottom: 12px; spacing: 24px;
+        VerticalLayout {
+            alignment: center; horizontal-stretch: 1; spacing: 3px;
+            Text { text: root.label; color: C.text; font-size: 14px; wrap: word-wrap; }
+            if root.hint != "": Text { text: root.hint; color: C.dim; font-size: 12.5px; wrap: word-wrap; }
+        }
+        VerticalLayout { alignment: center; width: root.ctl; horizontal-stretch: 0; @children }
+    }
+}
+// Свободная строка без подписи
+component Pad inherits Rectangle {
+    min-height: l.preferred-height;
+    Rectangle { y: 0; height: 1px; background: C.divider; }
+    l := VerticalLayout { padding: 18px; padding-left: 20px; spacing: 10px; @children }
+}
+component Sw inherits Rectangle {
+    in property <string> label; in property <string> hint;
+    in-out property <bool> v;
+    Line { width: root.width; label: root.label; hint: root.hint; ctl: 52px; Switch { checked <=> root.v; } }
+}
+component Num inherits Rectangle {
+    in property <string> label; in property <string> hint;
+    in property <int> min: 0; in property <int> max: 100; in property <int> step: 1;
+    in-out property <int> v;
+    Line { width: root.width; label: root.label; hint: root.hint; ctl: 150px; SpinBox { minimum: root.min; maximum: root.max; step-size: root.step; value <=> root.v; } }
+}
+component Txt inherits Rectangle {
+    in property <string> label; in property <string> hint; in property <string> ph;
+    in property <InputType> type: text;
+    in-out property <string> v;
+    Line { width: root.width; label: root.label; hint: root.hint; LineEdit { text <=> root.v; placeholder-text: root.ph; input-type: root.type; } }
+}
+component Sel inherits Rectangle {
+    in property <string> label; in property <string> hint; in property <[string]> items;
+    in-out property <int> v;
+    callback selected(string);
+    Line { width: root.width; label: root.label; hint: root.hint; ComboBox { model: root.items; current-index <=> root.v; selected(s) => { root.selected(s); } } }
+}
+component Sld inherits Rectangle {
+    in property <string> label; in property <string> unit; in property <float> min: 0; in property <float> max: 100;
+    in property <float> div: 1;
+    in-out property <float> v;
+    Line { width: root.width; label: root.label;
+        HorizontalLayout { spacing: 10px;
+            Slider { minimum: root.min; maximum: root.max; step: 1 / root.div; value <=> root.v; }
+            Text { width: 58px; text: round(root.v * root.div) / root.div + root.unit; color: C.dim; vertical-alignment: center; horizontal-alignment: right; }
+        }
+    }
+}
+component SldI inherits Rectangle {
+    in property <string> label; in property <string> unit: " px"; in property <int> min; in property <int> max: 100;
+    in-out property <int> v;
+    changed v => { if (round(sl.value) != root.v) { sl.value = root.v; } }
+    Line { width: root.width; label: root.label;
+        HorizontalLayout { spacing: 10px;
+            sl := Slider { minimum: root.min; maximum: root.max; step: 1; value: root.v; changed(x) => { root.v = round(x); } }
+            Text { width: 58px; text: root.v + root.unit; color: C.dim; vertical-alignment: center; horizontal-alignment: right; }
+        }
+    }
+}
+component Col inherits Rectangle {
+    in property <string> label;
+    in-out property <color> v;
+    changed v => { if (!ed.has-focus) { ed.text = Ui.hex(root.v); } }
+    Line { width: root.width; label: root.label; ctl: 400px;
+        HorizontalLayout { spacing: 6px; alignment: end;
+            for c in [#ffffff, #eef8f3, #00a86b, #00845a, #0d231c, #5d6f68, #c4314b, #f0b44a]: VerticalLayout { alignment: center;
+                Rectangle { width: 22px; height: 22px; border-radius: 11px; background: c; border-width: 1px; border-color: #0d231c33;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.v = c; ed.text = Ui.hex(c); } } } }
+            Rectangle { width: 6px; }
+            VerticalLayout { alignment: center; Rectangle { width: 30px; height: 30px; border-radius: 6px; background: root.v; border-width: 1px; border-color: #0d231c40; } }
+            ed := LineEdit { text: Ui.hex(root.v); width: 116px; edited(s) => { root.v = Ui.unhex(s, root.v); } }
+        }
+    }
+}
+component Note inherits Text { color: C.dim; font-size: 12.5px; wrap: word-wrap; }
+component Btns inherits HorizontalLayout { spacing: 8px; alignment: start; }
+component KV inherits VerticalLayout {
+    in property <[Row]> rows;
+    in property <length> key: 210px;
+    in property <bool> one-line;
+    for r[i] in root.rows: Rectangle {
+        min-height: 40px;
+        if i > 0: Rectangle { y: 0; height: 1px; background: C.divider; }
+        HorizontalLayout { padding-left: 20px; padding-right: 18px; spacing: 14px;
+            Text { text: r.label; color: C.dim; font-size: 13.5px; width: root.key; overflow: elide; vertical-alignment: center; }
+            Text { text: r.value; color: r.dim ? C.bad : C.text; font-size: 13.5px; wrap: root.one-line ? TextWrap.no-wrap : TextWrap.word-wrap; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+        }
+    }
+}
+
+component Icon inherits Rectangle {
+    in property <int> n; in property <color> ink;
+    width: 18px; height: 18px;
+    Path { width: 18px; height: 18px; viewbox-width: 24; viewbox-height: 24; stroke: root.ink; stroke-width: 1.7px; fill: transparent;
+        commands: [
+            "M4 13h7V4H4zM13 20h7v-9h-7zM13 4v4h7V4zM4 16v4h7v-4z",
+            "M4 5h16v6H4zM4 13h16v6H4zM7 8h.5M7 16h.5",
+            "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0l-7.2-7.2V4h9.4l7.8 7.8a2 2 0 0 1 0 2.8zM8 8.5v.1",
+            "M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M8 8v8M11 8v8M14 8v8M16.5 8v8",
+            "M3 5h18v11H3zM9 20h6M12 16v4",
+            "M5 19L15 9M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 12l.7 1.3L21 14l-1.3.7L19 16l-.7-1.3L17 14l1.3-.7z",
+            "M4 5h16v14H4zM10 9l5 3-5 3z",
+            "M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11",
+            "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 8v4l3 2",
+            "M3 6h18v12H3zM7 10h.5M11 10h.5M15 10h.5M8 14h8",
+            "M12 3l7 3v5c0 4.5-3 8.3-7 10c-4-1.7-7-5.5-7-10V6z",
+            "M6 3h12v18H6zM9 8h6M9 12h6M9 16h4",
+            "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
+        ][root.n];
+    }
+}
+// Состояние шага диагностики
+component StepIcon inherits Rectangle {
+    in property <int> state;
+    width: 22px; height: 22px; border-radius: 11px;
+    background: state == 2 ? C.ok : (state == 3 ? C.warn : (state == 4 ? C.bad : transparent));
+    border-width: state <= 1 ? 1.5px : 0; border-color: state == 1 ? C.accent : C.line;
+    Path { width: 12px; height: 12px; viewbox-width: 24; viewbox-height: 24; stroke: white; stroke-width: 3px; fill: transparent;
+        visible: root.state >= 2;
+        commands: root.state == 2 ? "M5 12.5l4.5 4.5L19 7.5" : (root.state == 3 ? "M12 6v8M12 18v.5" : "M6 6l12 12M18 6L6 18"); }
+    if root.state == 1: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: C.accent; }
+}
+
+component PageDashboard inherits VerticalLayout {
+    spacing: 22px;
+    HorizontalLayout { spacing: 12px;
+        for k[i] in Ui.kpis: Rectangle {
+            horizontal-stretch: 1; min-height: 104px;
+            background: C.card; border-radius: C.r; border-width: 1px; border-color: C.line;
+            VerticalLayout { padding: 18px; padding-left: 20px; spacing: 6px;
+                Text { text: k.label; color: C.dim; font-size: 12.5px; }
+                Text { text: k.value; color: k.dim ? C.bad : C.text; font-size: 30px; font-weight: 600; letter-spacing: -0.5px; }
+            }
+        }
+    }
+    Card { title: "Сканирования сегодня"; note: "по часам";
+        Pad {
+            HorizontalLayout { height: 150px; spacing: 6px; alignment: stretch;
+                for h[i] in Ui.hours: VerticalLayout { horizontal-stretch: 1; spacing: 6px; alignment: end;
+                    Rectangle {
+                        height: max(3px, 118px * h / max(1, Ui.hours-max)); border-radius: 4px;
+                        background: h > 0 ? C.accent : C.divider;
+                        opacity: h > 0 ? 0.55 + 0.45 * h / max(1, Ui.hours-max) : 1;
+                    }
+                    Text { text: mod(i, 3) == 0 ? i : ""; color: C.faint; font-size: 11px; horizontal-alignment: center; }
+                }
+            }
+        }
+    }
+    HorizontalLayout { spacing: 16px; alignment: stretch;
+        Card { horizontal-stretch: 1; title: "Последние сканирования";
+            if Ui.recent.length == 0: Pad { Note { text: "Пока ни одного сканирования."; } }
+            KV { rows: Ui.recent; key: 190px; one-line: true; }
+        }
+        Card { horizontal-stretch: 1; title: "Нет в базе"; note: "штрихкоды, которые искали, но не нашли";
+            if Ui.missing.length == 0: Pad { Note { text: "Всё, что сканировали, найдено."; } }
+            KV { rows: Ui.missing; key: 150px; one-line: true; }
+            if Ui.missing.length > 0: Pad { Btns { Button { text: "Выгрузить список в CSV…"; clicked => { Ui.act("missing-csv", ""); } } } }
+        }
+    }
+    Card { title: "Состояние"; KV { rows: Ui.status; } Pad { Btns { Button { text: "Обновить"; clicked => { Ui.act("refresh", ""); } } } } }
+    Card { title: "О программе";
+        Pad {
+            HorizontalLayout { spacing: 18px;
+                Image { source: @image-url("../assets/icon.png"); width: 56px; height: 56px; }
+                VerticalLayout { alignment: center; spacing: 4px; horizontal-stretch: 1;
+                    Text { text: "Smart Price Display " + Ui.version; color: C.text; font-size: 15px; font-weight: 600; }
+                    Note { text: "Автор: zyrvane · Сделано с помощью Claude AI"; }
+                    Note { text: "Данные: " + Ui.data-dir; }
+                }
+                AboutSlint { width: 150px; height: 74px; }
+            }
+        }
+    }
+}
+component PageServer inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Подключение к 1С";
+        Txt { label: "Адрес сервера"; hint: "IP или имя, можно с портом: 192.168.1.10:8080"; ph: "192.168.1.10"; v <=> Ui.d.server.server; }
+        Txt { label: "Имя базы"; hint: "Имя публикации базы на веб-сервере"; ph: "имя базы"; v <=> Ui.d.server.base; }
+        Txt { label: "Логин"; hint: "Пользователь 1С с правом на HTTP-сервис"; v <=> Ui.d.server.login; }
+        Txt { label: "Пароль"; hint: Ui.srv-password-set ? "Сохранён. Введите новый, чтобы заменить." : "Хранится зашифрованным средствами Windows (DPAPI)"; ph: Ui.srv-password-set ? "••••••••" : ""; type: password; v <=> Ui.srv-password; }
+        Sw { label: "HTTPS"; hint: "Без HTTPS логин и пароль передаются по сети открыто"; v <=> Ui.d.server.https; }
+        if Ui.d.server.https: Sw { label: "Доверять самоподписанному сертификату"; hint: "Только для собственной локальной сети"; v <=> Ui.d.server.insecure-tls; }
+    }
+    Card { title: "Диагностика"; note: "проверяет черновик, сохранять не нужно";
+        Line { label: "Штрихкод для пробы"; hint: "Отсканируйте любой товар — появятся все его категории цен";
+            sample := LineEdit { placeholder-text: "необязательно"; accepted(s) => { Ui.act("test", s); } } }
+        for d in Ui.diag: Rectangle {
+            min-height: 52px;
+            Rectangle { y: 0; height: 1px; background: C.divider; }
+            HorizontalLayout { padding-left: 20px; padding-right: 18px; spacing: 14px;
+                VerticalLayout { alignment: center; StepIcon { state: d.state; } }
+                Text { text: d.name; color: C.text; font-size: 14px; width: 190px; vertical-alignment: center; }
+                Text { text: d.detail; color: d.state == 4 ? C.bad : (d.state == 3 ? C.warn : C.dim); font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            }
+        }
+        Pad { Btns { Button { text: Ui.test-state == 1 ? "Проверяю…" : "Запустить диагностику"; primary: true; enabled: Ui.test-state != 1; clicked => { Ui.act("test", sample.text); } } } }
+    }
+    if Ui.test-prices.length > 0: Card { title: "Категории цен товара"; note: "выберите главную";
+        for r in Ui.test-prices: Rectangle {
+            min-height: 52px;
+            Rectangle { y: 0; height: 1px; background: C.divider; }
+            HorizontalLayout { padding-left: 20px; padding-right: 14px; spacing: 14px;
+                Text { text: r.label; color: C.text; font-size: 14px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                Text { text: r.value; color: r.dim ? C.bad : C.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                if !r.dim: VerticalLayout { alignment: center; Button {
+                    text: Ui.d.price.mode == 1 && Ui.d.price.category == r.label ? "✓ Главная" : "Сделать главной";
+                    primary: Ui.d.price.mode == 1 && Ui.d.price.category == r.label;
+                    clicked => { Ui.d.price.mode = 1; Ui.d.price.category = r.label; } } }
+            }
+        }
+    }
+    Card { title: "Поиск товара";
+        Sel { label: "Порядок поиска"; items: ["Штрихкод, затем внутренний код", "Только штрихкод", "Только внутренний код"]; v <=> Ui.d.server.lookup; }
+        Sw { label: "UPC-A и EAN-13 — один код"; hint: "12 цифр и те же 13 цифр с ведущим нулём ищутся одинаково"; v <=> Ui.d.server.upc-variants; }
+        Num { label: "Время ожидания ответа, с"; min: 1; max: 60; v <=> Ui.d.server.timeout-s; }
+        Num { label: "Проверка доступности сервера, с"; hint: "Только TCP-соединение, лицензию 1С не занимает"; min: 5; max: 3600; v <=> Ui.d.server.check-s; }
+        Sw { label: "Сохранённая цена без связи"; hint: "С заметной отметкой даты"; v <=> Ui.d.price.cache-on; }
+        if Ui.d.price.cache-on: Num { label: "Срок хранения цены, ч"; min: 1; max: 168; v <=> Ui.d.price.cache-hours; }
+    }
+}
+component PagePrices inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Главная цена";
+        Sel { label: "Источник"; items: ["Первая от сервера", "Выбранная категория", "По номеру магазина (F-12)"]; v <=> Ui.d.price.mode; }
+        if Ui.d.price.mode == 1: Txt { label: "Категория"; hint: "Как в 1С, регистр не важен"; ph: "например, Розничная"; v <=> Ui.d.price.category; }
+        if Ui.d.price.mode == 1 && Ui.known-prices.length > 0: Line { label: "Из полученных с сервера"; ComboBox { model: Ui.known-prices; current-index: -1; selected(s) => { Ui.d.price.category = s; } } }
+        if Ui.d.price.mode == 1 && Ui.known-prices.length == 0: Pad { Note { text: "Список появится после диагностики с реальным штрихкодом (раздел «Сервер»)."; } }
+        if Ui.d.price.mode == 2: Txt { label: "Магазин"; hint: "F-12, «Магазин F-12» или 12: берётся категория F12 / Fx12"; ph: "F-12"; v <=> Ui.d.price.store; }
+        if Ui.d.price.mode != 0: Sw { label: "Нет такой цены — показать первую"; hint: "Выключено: покупатель увидит «Уточните цену у продавца»"; v <=> Ui.d.price.fallback-first; }
+        Sw { label: "Подпись категории над ценой"; v <=> Ui.d.price.show-price-name; }
+    }
+    Card { title: "Скидка";
+        Sw { label: "Старая цена и процент скидки"; hint: "Если главная цена ниже цены сравнения, она показывается зачёркнутой рядом со значком «−N%»"; v <=> Ui.d.price.compare-on; }
+        if Ui.d.price.compare-on: Txt { label: "Цена для сравнения"; hint: "Категория обычной цены, например «Розничная»"; v <=> Ui.d.price.compare-category; }
+        if Ui.d.price.compare-on && Ui.known-prices.length > 0: Line { label: "Из полученных с сервера"; ComboBox { model: Ui.known-prices; current-index: -1; selected(s) => { Ui.d.price.compare-category = s; } } }
+    }
+    Card { title: "Формат";
+        Txt { label: "Валюта"; v <=> Ui.d.price.currency; }
+        Txt { label: "Единица под валютой"; hint: "Сервер её не передаёт. Пример: за 1 шт"; v <=> Ui.d.price.unit; }
+        Sel { label: "Дробная часть"; items: ["Только если есть", "Округлять до целых", "Всегда два знака"]; v <=> Ui.d.price.decimals; }
+    }
+    Card { title: "Другие цены и наличие";
+        Sw { label: "Другие категории цен"; v <=> Ui.d.price.show-extra; }
+        if Ui.d.price.show-extra: Txt { label: "Какие и в каком порядке"; hint: "Через запятую. Пусто — все"; ph: "Оптовая, Акция"; v <=> Ui.d.price.extra-filter; }
+        Sw { label: "Наличие по магазинам"; v <=> Ui.d.price.show-remains; }
+        if Ui.d.price.show-remains: Sw { label: "Скрывать отсутствующие"; v <=> Ui.d.price.hide-zero; }
+        if Ui.d.price.show-remains: Num { label: "«Мало» при остатке не больше"; min: 0; max: 100000; v <=> Ui.d.price.low-stock; }
+        if Ui.d.price.show-remains: Txt { label: "Какие магазины"; hint: "Часть названия, через запятую. Пусто — все"; ph: "F-12, F-3"; v <=> Ui.d.price.remain-filter; }
+        if Ui.d.price.show-remains: Sel { label: "Порядок"; items: ["По номеру магазина", "Как прислал сервер", "По алфавиту"]; v <=> Ui.d.price.remain-sort; }
+        Num { label: "Плиток на экране, не больше"; min: 1; max: 20; v <=> Ui.d.price.max-rows; }
+    }
+    Card { title: "Весовой товар";
+        Sw { label: "Весовые штрихкоды EAN-13"; hint: "Префикс + код товара + вес: поиск по коду, на экране цена за кг и сумма"; v <=> Ui.d.price.weight-on; }
+        if Ui.d.price.weight-on: Txt { label: "Префиксы"; hint: "Например 20-29 или 21, 25"; v <=> Ui.d.price.weight-prefix; }
+        if Ui.d.price.weight-on: Num { label: "Цифр в коде товара"; min: 4; max: 6; v <=> Ui.d.price.weight-code-len; }
+        if Ui.d.price.weight-on: Sw { label: "Убирать ведущие нули"; v <=> Ui.d.price.weight-strip-zero; }
+    }
+}
+component PageScanner inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Проверка сканера"; note: "пока панель открыта, на экран покупателя ничего не выводится";
+        if Ui.scan-log.length == 0: Pad { Text { text: "Отсканируйте штрихкод…"; color: C.accent; font-size: 14px; } }
+        KV { rows: Ui.scan-log; key: 170px; }
+    }
+    Card { title: "USB и Bluetooth в режиме клавиатуры";
+        Sw { label: "Принимать"; hint: "Ввод в другие программы не перехватывается"; v <=> Ui.d.scanner.hid-on; }
+        Txt { label: "Только это устройство"; hint: "Пусто — любое"; ph: "любое"; v <=> Ui.d.scanner.hid-device; }
+        if Ui.last-device != "": Line { label: "Последнее устройство"; hint: Ui.last-device; ctl: 150px; Button { text: "Выбрать его"; clicked => { Ui.d.scanner.hid-device = Ui.last-device; } } }
+        Sel { label: "Конец кода"; items: ["Авто: Enter, Tab или пауза", "Enter", "Tab", "Пауза, без суффикса"]; v <=> Ui.d.scanner.suffix; }
+        Num { label: "Пауза между символами, мс"; hint: "Для медленных Bluetooth-сканеров 100–150"; min: 20; max: 500; step: 10; v <=> Ui.d.scanner.hid-gap-ms; }
+        Sw { label: "Ручной ввод кода"; hint: "Набрать код на клавиатуре и нажать Enter"; v <=> Ui.d.scanner.manual-on; }
+    }
+    Card { title: "COM-порт"; note: "USB COM, RS232, Bluetooth SPP";
+        Sw { label: "Использовать"; v <=> Ui.d.scanner.serial-on; }
+        if Ui.d.scanner.serial-on: Txt { label: "Порты"; hint: "Несколько — через запятую"; ph: "COM3, COM5"; v <=> Ui.d.scanner.serial-ports; }
+        if Ui.d.scanner.serial-on: Line { label: "Найденные порты"; hint: Ui.ports.length == 0 ? "Не найдено" : "Нажмите на порт, чтобы добавить"; ctl: 120px; Button { text: "Обновить"; clicked => { Ui.act("ports", ""); } } }
+        if Ui.d.scanner.serial-on && Ui.ports.length > 0: Pad { Btns { for p in Ui.ports: Button { text: p.label + " · " + p.value; clicked => { Ui.act("add-port", p.label); } } } }
+        if Ui.d.scanner.serial-on: Sel { label: "Скорость"; items: ["9600", "19200", "38400", "57600", "115200"];
+            v: Ui.d.scanner.baud == 19200 ? 1 : (Ui.d.scanner.baud == 38400 ? 2 : (Ui.d.scanner.baud == 57600 ? 3 : (Ui.d.scanner.baud == 115200 ? 4 : 0)));
+            selected(s) => { Ui.d.scanner.baud = s.to-float(); } }
+        if Ui.d.scanner.serial-on: Sel { label: "Биты данных"; items: ["8", "7"]; v: Ui.d.scanner.data-bits == 7 ? 1 : 0; selected(s) => { Ui.d.scanner.data-bits = s.to-float(); } }
+        if Ui.d.scanner.serial-on: Sel { label: "Чётность"; items: ["Нет", "Нечётность", "Чётность"]; v <=> Ui.d.scanner.parity; }
+    }
+    Card { title: "Сетевой сканер TCP/IP";
+        Sw { label: "Использовать"; v <=> Ui.d.scanner.tcp-on; }
+        if Ui.d.scanner.tcp-on: Sel { label: "Режим"; items: ["Подключаться к сканеру", "Ждать подключения сканера"]; v <=> Ui.d.scanner.tcp-mode; }
+        if Ui.d.scanner.tcp-on && Ui.d.scanner.tcp-mode == 0: Txt { label: "Адрес сканера"; v <=> Ui.d.scanner.tcp-host; }
+        if Ui.d.scanner.tcp-on: Num { label: "Порт"; min: 1; max: 65535; v <=> Ui.d.scanner.tcp-port; }
+    }
+    Card { title: "Обработка кода";
+        Txt { label: "Убрать префикс"; v <=> Ui.d.scanner.strip-prefix; }
+        Txt { label: "Убрать суффикс"; v <=> Ui.d.scanner.strip-suffix; }
+        Num { label: "Длина не меньше"; min: 1; max: 64; v <=> Ui.d.scanner.min-len; }
+        Num { label: "Длина не больше"; min: 1; max: 256; v <=> Ui.d.scanner.max-len; }
+        Sw { label: "Проверять контрольную цифру EAN/UPC"; hint: "Отсекает ошибки чтения. Не включайте, если в базе есть нестандартные 8-, 12- и 13-значные коды"; v <=> Ui.d.scanner.check-ean; }
+        Num { label: "Не повторять тот же код, мс"; min: 0; max: 10000; step: 100; v <=> Ui.d.scanner.dedup-ms; }
+    }
+}
+component PageDisplay inherits VerticalLayout {
+    in property <ProductData> demo: {
+        name: "Молоко пастеризованное 3,2% 1 л", price: "15 990", currency: Ui.d.price.currency, unit: Ui.d.price.unit,
+        chip: Ui.d.price.show-price-name ? "Розничная" : "", code: "4780001234567",
+        old-price: Ui.d.price.compare-on ? "17 490 " + Ui.d.price.currency : "", discount: Ui.d.price.compare-on ? "−9%" : "",
+        tiles: Ui.d.price.show-remains ? [{ label: "Магазин F-3", value: "24 шт", kind: 1 }, { label: "Магазин F-12", value: "2 шт", kind: 2 }] : [],
+    };
+    spacing: 22px;
+    Card { title: "Предпросмотр";
+        Pad {
+            HorizontalLayout { alignment: center;
+                Rectangle { width: 640px; height: 360px; border-radius: 8px; clip: true; border-width: 1px; border-color: C.line;
+                    ProductView { width: parent.width; height: parent.height; cfg: Ui.d; data: root.demo; price-text: root.demo.price; hint: Ui.hint; progress: 0.62; } } }
+            Btns { Button { text: "Показать на весь экран"; clicked => { Ui.act("preview", "product"); } } }
+        }
+    }
+    Card { title: "Темы";
+        Pad { Btns { for t in [{n:"Нефрит",k:"jade"},{n:"Мята",k:"mint"},{n:"Тёмный нефрит",k:"jade-dark"},{n:"Графит",k:"graphite"},{n:"Белая",k:"white"},{n:"Высокий контраст",k:"contrast"}]: Button { text: t.n; clicked => { Ui.act("theme", t.k); } } } }
+        Sw { label: "Тёмное стекло"; hint: "Для тёмного фона: стекло, плитки и подписи становятся темнее"; v <=> Ui.d.display.dark; }
+        Sel { label: "Тема панели настроек"; hint: "«Как у экрана» — тёмная, если тёмная тема экрана"; items: ["Светлая", "Тёмная", "Как у экрана"]; v <=> Ui.d.system.panel-theme; }
+    }
+    Card { title: "Магазин";
+        Txt { label: "Название магазина"; hint: "Показывается вверху, если не выбран логотип"; v <=> Ui.d.display.store-name; }
+        Sw { label: "Верхняя строка"; hint: "Логотип или название, часы и состояние связи"; v <=> Ui.d.display.show-topbar; }
+        Sel { label: "Язык надписей для покупателя"; items: ["Русский", "O‘zbekcha", "English"]; v <=> Ui.d.display.lang; }
+        Sw { label: "Подсказка внизу"; v <=> Ui.d.display.show-hint; }
+        if Ui.d.display.show-hint: Txt { label: "Свой текст подсказки"; ph: "стандартный"; v <=> Ui.d.display.hint; }
+    }
+    Card { title: "Размеры"; note: "для экрана 1920×1080, на других пересчитываются";
+        SldI { label: "Название"; min: 20; max: 120; v <=> Ui.d.display.name-size; }
+        SldI { label: "Цена"; min: 50; max: 300; v <=> Ui.d.display.price-size; }
+        SldI { label: "Валюта"; min: 20; max: 100; v <=> Ui.d.display.currency-size; }
+        SldI { label: "Дополнительные сведения"; min: 12; max: 80; v <=> Ui.d.display.info-size; }
+        Sld { label: "Межстрочный интервал"; min: 0.8; max: 2; div: 20; v <=> Ui.d.display.line-height; }
+        Sld { label: "Общий масштаб"; unit: "×"; min: 0.5; max: 2; div: 20; v <=> Ui.d.display.scale; }
+        Sw { label: "Подстраивать под разрешение"; v <=> Ui.d.display.auto-scale; }
+    }
+    Card { title: "Шрифт и цвета";
+        Txt { label: "Шрифт"; hint: "Inter встроен в программу. Если шрифта нет в Windows, используется Inter"; v <=> Ui.d.display.font; }
+        Pad { Btns { for f in ["Inter", "Segoe UI", "Bahnschrift", "Arial", "Calibri"]: Button { text: f; clicked => { Ui.d.display.font = f; } } } }
+        SldI { label: "Насыщенность названия"; unit: ""; min: 300; max: 800; v <=> Ui.d.display.name-weight; }
+        SldI { label: "Насыщенность цены"; unit: ""; min: 300; max: 800; v <=> Ui.d.display.price-weight; }
+        Col { label: "Фон, начало"; v <=> Ui.d.display.bg1; }
+        Col { label: "Фон, конец"; v <=> Ui.d.display.bg2; }
+        Col { label: "Акцент и фигуры фона"; v <=> Ui.d.display.accent; }
+        Col { label: "Название"; v <=> Ui.d.display.name-color; }
+        Col { label: "Цена"; v <=> Ui.d.display.price-color; }
+        Col { label: "Второстепенный текст"; v <=> Ui.d.display.info-color; }
+        Sw { label: "Стеклянная карточка"; v <=> Ui.d.display.card-on; }
+        Col { label: "Цвет и прозрачность стекла"; v <=> Ui.d.display.card; }
+    }
+    Card { title: "Компоновка";
+        Sel { label: "Выравнивание"; items: ["По левому краю", "По центру"]; v <=> Ui.d.display.align; }
+        Sel { label: "По вертикали"; items: ["Сверху", "По центру", "Снизу"]; v <=> Ui.d.display.valign; }
+        SldI { label: "Поля экрана"; min: 0; max: 160; v <=> Ui.d.display.margin; }
+        SldI { label: "Интервал между блоками"; min: 0; max: 100; v <=> Ui.d.display.gap; }
+        SldI { label: "Скругление"; min: 0; max: 80; v <=> Ui.d.display.radius; }
+        Sw { label: "Штрихкод под названием"; v <=> Ui.d.display.show-barcode; }
+        Sw { label: "Полоса оставшегося времени"; v <=> Ui.d.display.show-timer; }
+        Sw { label: "Фото товара из папки"; hint: "Файл назван штрихкодом или кодом: 4780001234567.jpg"; v <=> Ui.d.display.photo-on; }
+        if Ui.d.display.photo-on: Line { label: "Папка с фото"; hint: Ui.d.display.photo-dir; ctl: 120px; Button { text: "Выбрать…"; clicked => { Ui.act("photo-dir", ""); } } }
+    }
+}
+component FxCard inherits Card {
+    in-out property <int> fx; in-out property <int> ms; in-out property <int> delay;
+    Sel { label: "Эффект"; items: ["Без эффекта", "Проявление", "Увеличение", "Выезд", "Плавный подъём"]; v <=> root.fx; }
+    if root.fx != 0: Num { label: "Длительность, мс"; min: 50; max: 5000; step: 50; v <=> root.ms; }
+    if root.fx != 0: Num { label: "Задержка, мс"; min: 0; max: 5000; step: 50; v <=> root.delay; }
+}
+component PageAnim inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Анимация";
+        Sw { label: "Включена"; hint: "Не задерживает обработку следующего штрихкода"; v <=> Ui.d.anim.on; }
+        Sld { label: "Скорость"; unit: "×"; min: 0.25; max: 4; div: 4; v <=> Ui.d.anim.speed; }
+        Sw { label: "Счётчик цены"; hint: "Цифры набегают до итоговой цены"; v <=> Ui.d.anim.count-up; }
+        if Ui.d.anim.count-up: Num { label: "Длительность счётчика, мс"; min: 100; max: 5000; step: 50; v <=> Ui.d.anim.count-ms; }
+        Sw { label: "Блик по стеклу"; hint: "Световая полоса проходит по карточке при появлении цены"; v <=> Ui.d.anim.glow; }
+        Pad { Btns { Button { text: "Предпросмотр"; primary: true; clicked => { Ui.act("preview", "product"); } } } }
+    }
+    FxCard { title: "Название"; fx <=> Ui.d.anim.name-fx; ms <=> Ui.d.anim.name-ms; delay <=> Ui.d.anim.name-delay; }
+    FxCard { title: "Цена"; fx <=> Ui.d.anim.price-fx; ms <=> Ui.d.anim.price-ms; delay <=> Ui.d.anim.price-delay; }
+    FxCard { title: "Плитки цен и наличия"; fx <=> Ui.d.anim.info-fx; ms <=> Ui.d.anim.info-ms; delay <=> Ui.d.anim.info-delay; }
+}
+component PageIdle inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Режим ожидания";
+        Sel { label: "Что показывать"; items: ["Заставка «Узнайте цену»", "Реклама: фото и видео"]; v <=> Ui.d.idle.mode; }
+        Sw { label: "Подсказка на трёх языках"; hint: "Русский, узбекский и английский по очереди"; v <=> Ui.d.idle.multilang; }
+        Sw { label: "Подсказка поверх рекламы"; v <=> Ui.d.idle.show-hint; }
+        Sw { label: "Часы"; v <=> Ui.d.idle.show-clock; }
+        Pad { Btns { Button { text: "Добавить файлы…"; primary: true; clicked => { Ui.act("media-add", ""); } } Button { text: "Предпросмотр"; clicked => { Ui.act("preview", "idle"); } } } }
+    }
+    Card { title: "Рекламные материалы"; note: "файлы копируются в папку программы";
+        if Ui.media.length == 0: Pad { Note { text: "Список пуст. Фото: PNG, JPG, WebP. Видео: MP4 (H.264) и другие форматы, которые воспроизводит Windows."; } }
+        for m[i] in Ui.media: Rectangle {
+            min-height: 56px;
+            Rectangle { y: 0; height: 1px; background: C.divider; }
+            HorizontalLayout { padding-left: 16px; padding-right: 12px; spacing: 10px;
+                VerticalLayout { alignment: center; Switch { checked: m.on; toggled => { Ui.act("media-toggle", i); } } }
+                Rectangle { width: 52px; VerticalLayout { alignment: center; Rectangle { height: 24px; border-radius: 12px; background: m.video ? C.info-soft : C.accent-soft;
+                    Text { text: m.video ? "Видео" : "Фото"; font-size: 11.5px; color: m.video ? C.info : C.accent; } } } }
+                Text { text: m.path; color: m.on ? C.text : C.faint; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; font-size: 13.5px; }
+                if !m.video: VerticalLayout { alignment: center; SpinBox { width: 104px; minimum: 0; maximum: 3600; value: m.seconds; edited(v) => { Ui.act("media-sec", i + ":" + v); } } }
+                VerticalLayout { alignment: center; Button { text: "↑"; enabled: i > 0; clicked => { Ui.act("media-up", i); } } }
+                VerticalLayout { alignment: center; Button { text: "↓"; enabled: i < Ui.media.length - 1; clicked => { Ui.act("media-down", i); } } }
+                VerticalLayout { alignment: center; Button { text: "Удалить"; clicked => { Ui.act("media-del", i); } } }
+            }
+        }
+        if Ui.media.length > 0: Pad { Note { text: "Число у фото — время показа в секундах; 0 — общее значение."; } }
+    }
+    Card { title: "Показ";
+        Num { label: "Фото на экране, с"; min: 1; max: 3600; v <=> Ui.d.idle.image-s; }
+        Num { label: "Смена фото, мс"; min: 0; max: 5000; step: 100; v <=> Ui.d.idle.fade-ms; }
+        Sel { label: "Масштаб"; items: ["Заполнить экран", "Вписать целиком", "Растянуть"]; v <=> Ui.d.idle.fit; }
+        Col { label: "Цвет полей"; v <=> Ui.d.idle.bg; }
+        Sw { label: "Без звука"; v <=> Ui.d.idle.muted; }
+        if !Ui.d.idle.muted: SldI { label: "Громкость видео"; unit: "%"; max: 100; v <=> Ui.d.idle.volume; }
+        Sw { label: "Продолжать видео с того же места"; v <=> Ui.d.idle.resume; }
+    }
+    Card { title: "Логотип";
+        Line { label: "Файл"; hint: Ui.logo-path == "" ? "Не выбран" : Ui.logo-path; ctl: 220px;
+            HorizontalLayout { spacing: 8px; Button { text: "Выбрать…"; clicked => { Ui.act("logo", ""); } } Button { text: "Убрать"; enabled: Ui.logo-path != ""; clicked => { Ui.act("logo-clear", ""); } } } }
+        Sw { label: "Поверх рекламы"; v <=> Ui.d.idle.show-logo; }
+        SldI { label: "Размер"; unit: "%"; min: 5; max: 50; v <=> Ui.d.idle.logo-pct; }
+        Sel { label: "Место"; items: ["Слева сверху", "Сверху по центру", "Справа сверху", "Слева снизу", "Снизу по центру", "Справа снизу", "По центру"]; v <=> Ui.d.idle.logo-pos; }
+    }
+}
+component PageAudio inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Озвучивание";
+        Sw { label: "Озвучивать товар"; v <=> Ui.d.audio.on; }
+        Sel { label: "Язык"; items: ["Русский", "O‘zbekcha", "English"]; v <=> Ui.d.audio.lang; }
+        Sel { label: "Голос"; items: Ui.voices; v <=> Ui.voice-index; selected(s) => { Ui.act("voice", ""); } }
+        if Ui.tts-error != "": Pad { Text { text: Ui.tts-error; color: C.warn; wrap: word-wrap; font-size: 13px; } }
+        if Ui.d.audio.lang == 1: Pad { Note { text: "Встроенного узбекского голоса в Windows нет. Установите бесплатный RHVoice с узбекским голосом (SAPI 5) — он появится в списке."; } }
+        SldI { label: "Скорость"; unit: ""; min: -10; max: 10; v <=> Ui.d.audio.rate; }
+        SldI { label: "Громкость"; unit: "%"; max: 100; v <=> Ui.d.audio.volume; }
+        Sw { label: "Название"; v <=> Ui.d.audio.say-name; }
+        Sw { label: "Цена"; v <=> Ui.d.audio.say-price; }
+        Sw { label: "Сообщать, что товар не найден"; v <=> Ui.d.audio.say-errors; }
+        Sw { label: "Числа и единицы словами"; hint: "3,2% → три целых две десятых процента"; v <=> Ui.d.audio.expand; }
+        Num { label: "Пауза между названием и ценой, мс"; min: 0; max: 5000; step: 50; v <=> Ui.d.audio.pause-ms; }
+        Pad { Btns { Button { text: "Прослушать"; primary: true; clicked => { Ui.act("say", ""); } } Button { text: "Стоп"; clicked => { Ui.act("say-stop", ""); } } Button { text: "Обновить список голосов"; clicked => { Ui.act("voices", ""); } } } }
+    }
+}
+component PageTimer inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Время показа";
+        SldI { label: "Товар"; unit: " с"; min: 1; max: 300; v <=> Ui.d.timer.show-s; }
+        Num { label: "Сообщение об ошибке, с"; min: 1; max: 60; v <=> Ui.d.timer.error-s; }
+        Sw { label: "Возвращаться в режим ожидания"; v <=> Ui.d.timer.auto-return; }
+        Num { label: "Задержка возврата, мс"; min: 0; max: 30000; step: 100; v <=> Ui.d.timer.delay-ms; }
+        Sw { label: "Продлевать при повторном сканировании"; hint: "Тот же товар: время начинается заново, без повторной анимации"; v <=> Ui.d.timer.extend; }
+        Sw { label: "Дожидаться конца озвучивания"; v <=> Ui.d.timer.wait-speech; }
+    }
+}
+component PageKeys inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Горячие клавиши"; note: "работают при любой раскладке, пока активна программа";
+        Txt { label: "Открыть настройки"; v <=> Ui.d.hotkeys.settings; }
+        Txt { label: "Закрыть и заблокировать настройки"; v <=> Ui.d.hotkeys.lock; }
+        Txt { label: "Полноэкранный режим"; v <=> Ui.d.hotkeys.fullscreen; }
+        Txt { label: "Проверка сканера"; v <=> Ui.d.hotkeys.test; }
+        Txt { label: "Перезапуск интерфейса"; v <=> Ui.d.hotkeys.restart; }
+        Txt { label: "Выход из программы"; v <=> Ui.d.hotkeys.quit; }
+    }
+}
+component PageSecurity inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Пароль администратора";
+        Pad { HorizontalLayout { spacing: 12px;
+            VerticalLayout { alignment: center; StepIcon { state: Ui.has-admin ? 2 : 3; } }
+            Text { text: Ui.has-admin ? "Пароль задан. Он нужен для настроек, выхода и смены режима экрана." : "Пароль не задан: настройки может открыть любой, у кого есть клавиатура."; color: C.text; wrap: word-wrap; horizontal-stretch: 1; font-size: 13.5px; vertical-alignment: center; }
+        } }
+        Line { label: "Новый пароль"; hint: "Не короче 4 символов"; p1 := LineEdit { input-type: password; } }
+        Line { label: "Повторите"; p2 := LineEdit { input-type: password; } }
+        Pad { Btns {
+            Button { text: "Установить пароль"; primary: true; clicked => { if (p1.text != p2.text) { Ui.act("toast-err", "Пароли не совпадают"); } else { Ui.act("admin", p1.text); p1.text = ""; p2.text = ""; } } }
+            if Ui.has-admin: Button { text: "Убрать пароль"; clicked => { Ui.act("admin-clear", ""); } }
+        } }
+        Num { label: "Закрывать панель без действий, мин"; hint: "0 — не закрывать"; min: 0; max: 120; v <=> Ui.d.system.autolock-min; }
+    }
+    Card { title: "Режим киоска";
+        Sw { label: "Блокировать Win, Alt+Tab, Alt+F4, Ctrl+Esc"; hint: "Ctrl+Alt+Del и Win+L закрывает только Windows: для строгого киоска настройте Assigned Access"; v <=> Ui.d.system.kiosk; }
+        Sw { label: "Поверх всех окон"; v <=> Ui.d.system.topmost; }
+        Sw { label: "Скрывать указатель мыши"; v <=> Ui.d.system.hide-cursor; }
+    }
+}
+component PageLogs inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Журнал событий";
+        Pad { Btns { Button { text: "Обновить"; clicked => { Ui.act("logs", ""); } } Button { text: "Сохранить в файл…"; clicked => { Ui.act("logs-save", ""); } } Button { text: "Очистить"; clicked => { Ui.act("logs-clear", ""); } } } }
+        if Ui.logs.length == 0: Pad { Note { text: "Записей нет."; } }
+        for l in Ui.logs: Rectangle {
+            min-height: 40px;
+            Rectangle { y: 0; height: 1px; background: C.divider; }
+            HorizontalLayout { padding-left: 20px; padding-right: 18px; spacing: 14px;
+                Text { text: l.time; color: C.faint; font-size: 12.5px; width: 140px; vertical-alignment: center; }
+                VerticalLayout { alignment: center; width: 86px; Rectangle { height: 22px; border-radius: 11px;
+                    background: l.level == 2 ? C.bad-soft : (l.level == 1 ? C.warn-soft : (l.level == 3 ? C.accent-soft : C.muted));
+                    Text { text: ["Сведения", "Внимание", "Ошибка", "Сканер"][l.level]; font-size: 11.5px; color: l.level == 2 ? C.bad : (l.level == 1 ? C.warn : (l.level == 3 ? C.accent : C.dim)); } } }
+                Text { text: l.text; wrap: word-wrap; font-size: 13px; horizontal-stretch: 1; color: C.text; vertical-alignment: center; }
+            }
+        }
+        Num { label: "Хранить, дней"; min: 1; max: 365; v <=> Ui.d.system.log-days; }
+    }
+}
+component PageSystem inherits VerticalLayout {
+    spacing: 22px;
+    Card { title: "Запуск и экран";
+        Line { label: "Запуск вместе с Windows"; hint: "Действует сразу"; ctl: 52px; Switch { checked: Ui.autostart; toggled => { Ui.act("autostart", self.checked ? "1" : "0"); } } }
+        Sw { label: "Полноэкранный режим"; v <=> Ui.d.system.fullscreen; }
+        Sel { label: "Монитор"; items: Ui.monitors; v <=> Ui.d.system.monitor; }
+        Sw { label: "Не выключать экран и не засыпать"; v <=> Ui.d.system.no-sleep; }
+        Sel { label: "Отрисовка"; hint: "Применяется после перезапуска интерфейса. Программная — для старых видеокарт"; items: ["Автоматически", "Видеокарта (OpenGL)", "Программная"]; v <=> Ui.d.system.renderer; }
+        Pad { Btns { Button { text: "Перезапустить интерфейс"; clicked => { Ui.act("restart", ""); } } Button { text: "Выйти из программы"; clicked => { Ui.act("quit", ""); } } } }
+    }
+    Card { title: "Ночной режим"; note: "экран гаснет в режиме ожидания, сканирование работает";
+        Sw { label: "По расписанию"; v <=> Ui.d.system.night-on; }
+        if Ui.d.system.night-on: Txt { label: "С"; hint: "ЧЧ:ММ"; v <=> Ui.d.system.night-from; }
+        if Ui.d.system.night-on: Txt { label: "До"; hint: "ЧЧ:ММ"; v <=> Ui.d.system.night-to; }
+        if Ui.d.system.night-on: Sel { label: "Яркость"; items: ["Приглушить", "Чёрный экран"]; v <=> Ui.d.system.night-level; }
+    }
+    Card { title: "Мониторинг по сети"; note: "только чтение, без цен и паролей";
+        Sw { label: "Отдавать состояние по HTTP"; hint: Ui.d.system.status-on ? "Адрес: http://<IP этого компьютера>:" + Ui.d.system.status-port + "/status" : "Для системы мониторинга сети магазинов"; v <=> Ui.d.system.status-on; }
+        if Ui.d.system.status-on: Num { label: "Порт"; min: 1024; max: 65535; v <=> Ui.d.system.status-port; }
+    }
+    Card { title: "Настройки";
+        Pad { Btns { Button { text: "Экспорт…"; clicked => { Ui.act("export", ""); } } Button { text: "Импорт…"; clicked => { Ui.act("import", ""); } } Button { text: "Сбросить к стандартным"; clicked => { Ui.act("reset", ""); } } }
+              Note { text: "Пароли в файл и профили не попадают. Импорт, профиль и сброс меняют черновик — примените их кнопкой «Сохранить»."; } }
+        Line { label: "Сохранить как профиль"; ctl: 380px; HorizontalLayout { spacing: 8px; pn := LineEdit { placeholder-text: "название"; } Button { text: "Сохранить"; enabled: pn.text != ""; clicked => { Ui.act("profile-save", pn.text); pn.text = ""; } } } }
+        for p in Ui.profiles: Line { label: p; ctl: 220px; HorizontalLayout { spacing: 8px; Button { text: "Загрузить"; clicked => { Ui.act("profile-load", p); } } Button { text: "Удалить"; clicked => { Ui.act("profile-del", p); } } } }
+    }
+    Card { title: "Обновления"; note: "через GitHub, с проверкой контрольной суммы";
+        Sw { label: "Проверять автоматически"; hint: "Через полторы минуты после запуска, затем каждые 6 часов"; v <=> Ui.d.system.update-auto; }
+        if Ui.d.system.update-auto: Sw { label: "Устанавливать автоматически"; hint: "Когда терминал свободен 3 минуты: в режиме ожидания и при закрытой панели. Перерыв — несколько секунд"; v <=> Ui.d.system.update-install; }
+        Line { label: "Версия " + Ui.version; hint: Ui.update-result == "" ? "Источник: github.com/zyrvane/SmartPriceDisplay" : Ui.update-result; ctl: 300px;
+            HorizontalLayout { spacing: 8px; alignment: end;
+                Button { text: Ui.update-state == 1 ? "Проверяю…" : "Проверить сейчас"; enabled: Ui.update-state != 1 && Ui.update-state != 3 && Ui.update-state != 4; clicked => { Ui.act("update", ""); } }
+                if Ui.update-state == 2 || (Ui.update-state == 5 && Ui.update-version != ""): Button { text: "Установить " + Ui.update-version; primary: true; clicked => { Ui.act("update-install", ""); } }
+            } }
+        if Ui.update-state == 3: Pad {
+            Rectangle { height: 6px; border-radius: 3px; background: C.divider;
+                Rectangle { x: 0; width: parent.width * Ui.update-progress; border-radius: 3px; background: C.accent; } }
+            Note { text: "Скачано " + round(Ui.update-progress * 100) + "%"; } }
+        if Ui.update-notes != "" && (Ui.update-state == 2 || Ui.update-state == 3): Pad { Text { text: "Что нового в " + Ui.update-version; color: C.text; font-size: 13.5px; font-weight: 600; } Note { text: Ui.update-notes; } }
+        Txt { label: "Свой адрес манифеста"; hint: "Для собственного зеркала обновлений. Пусто — GitHub"; ph: "по умолчанию GitHub"; v <=> Ui.d.system.update-url; }
+    }
+    Card { title: "Обслуживание";
+        Pad { Btns { Button { text: "Очистить сохранённые цены"; clicked => { Ui.act("cache-clear", ""); } } } }
+    }
+}
+
+export component SettingsPanel inherits Rectangle {
+    background: C.bg;
+    private property <[string]> names: ["Обзор", "Сервер", "Цены", "Сканер", "Экран", "Анимация", "Ожидание и реклама", "Голос", "Таймер", "Горячие клавиши", "Безопасность", "Журнал", "Система"];
+    private property <[string]> subs: [
+        "Работа терминала за сегодня", "Подключение к HTTP-сервису 1С и диагностика", "Какая цена главная, скидки, наличие", "Приём штрихкодов со всех типов сканеров",
+        "Вид экрана покупателя", "Появление названия, цены и плиток", "Заставка, реклама и логотип", "Голосовое сообщение цены",
+        "Сколько показывать товар", "Сочетания клавиш администратора", "Пароль и режим киоска", "События, ошибки и сканирования", "Запуск, ночной режим, мониторинг, обслуживание"];
+    private property <bool> dirty: Ui.d != Ui.saved || Ui.srv-password != "" || Ui.media-dirty;
+    property <bool> dk: C.dark;
+    changed dk => { Palette.color-scheme = self.dk ? ColorScheme.dark : ColorScheme.light; }
+    init => { Palette.color-scheme = C.dark ? ColorScheme.dark : ColorScheme.light; }
+    TouchArea { }
+    HorizontalLayout {
+        Rectangle { width: 264px;
+            VerticalLayout { padding: 14px; padding-top: 20px; spacing: 2px; alignment: start;
+                HorizontalLayout { padding-left: 8px; padding-bottom: 18px; spacing: 12px; height: 62px;
+                    Image { source: @image-url("../assets/icon.png"); width: 34px; height: 34px; y: 4px; }
+                    VerticalLayout { alignment: center; spacing: 2px;
+                        Text { text: "Smart Price Display"; color: C.text; font-size: 14px; font-weight: 600; }
+                        HorizontalLayout { spacing: 6px;
+                            VerticalLayout { alignment: center; Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Ui.warn-offline ? C.bad : C.ok; } }
+                            Text { text: Ui.warn-offline ? "Нет связи с сервером" : "Сервер на связи"; color: C.dim; font-size: 12px; } }
+                    }
+                }
+                for n[i] in root.names: VerticalLayout { padding-left: 0;
+                    if i == 4 || i == 8: HorizontalLayout { padding-left: 12px; Text { text: i == 4 ? "ВНЕШНИЙ ВИД" : "СИСТЕМА"; color: C.faint; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; height: 34px; vertical-alignment: bottom; } }
+                    if i == 0: HorizontalLayout { padding-left: 12px; Text { text: "ОСНОВНОЕ"; color: C.faint; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; height: 22px; vertical-alignment: bottom; } }
+                    Rectangle {
+                        height: 38px; border-radius: 6px; background: Ui.page == i ? C.nav-sel : (ta.has-hover ? C.nav-hover : transparent);
+                        drop-shadow-color: Ui.page == i ? #0f3d2e14 : transparent; drop-shadow-blur: 4px; drop-shadow-offset-y: 1px;
+                        if Ui.page == i: Rectangle { x: 0; width: 3px; height: 16px; border-radius: 2px; background: C.accent; }
+                        HorizontalLayout { padding-left: 14px; spacing: 12px;
+                            VerticalLayout { alignment: center; Icon { n: i; ink: Ui.page == i ? C.accent : C.dim; } }
+                            Text { text: n; color: C.text; vertical-alignment: center; font-size: 13.5px; font-weight: Ui.page == i ? 600 : 400; overflow: elide; } }
+                        ta := TouchArea { mouse-cursor: pointer; clicked => { Ui.page = i; sv.content-y = 0px; Ui.act("page", i); } }
+                    }
+                }
+            }
+            Text { x: 22px; y: parent.height - 34px; text: "Версия " + Ui.version + " · zyrvane"; color: C.faint; font-size: 11.5px; }
+        }
+        VerticalLayout {
+            Rectangle { height: 92px;
+                HorizontalLayout { padding: 22px; padding-left: 32px; padding-right: 30px; spacing: 10px;
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; spacing: 3px;
+                        Text { text: root.names[Ui.page]; color: C.text; font-size: 26px; font-weight: 600; letter-spacing: -0.3px; }
+                        Text { text: root.subs[Ui.page]; color: C.dim; font-size: 13px; } }
+                    if root.dirty: VerticalLayout { alignment: center; Rectangle { height: 26px; width: dt.preferred-width + 22px; border-radius: 13px; background: C.warn-soft;
+                        dt := Text { text: "Есть несохранённые изменения"; color: C.warn; font-size: 12px; } } }
+                    if root.dirty: VerticalLayout { alignment: center; Button { text: "Отменить"; clicked => { Ui.act("revert", ""); } } }
+                    VerticalLayout { alignment: center; Button { text: "Сохранить"; primary: true; enabled: root.dirty; clicked => { Ui.act("save", ""); } } }
+                    VerticalLayout { alignment: center; Button { text: "Закрыть"; clicked => { Ui.act("close", ""); } } }
+                }
+            }
+            sv := ScrollView {
+                content-width: self.visible-width;
+                HorizontalLayout { padding: 8px; padding-left: 32px; padding-right: 32px; padding-bottom: 40px; alignment: start;
+                    VerticalLayout { alignment: start; width: min(1000px, sv.visible-width - 64px);
+                        if Ui.page == 0: PageDashboard { }
+                        if Ui.page == 1: PageServer { }
+                        if Ui.page == 2: PagePrices { }
+                        if Ui.page == 3: PageScanner { }
+                        if Ui.page == 4: PageDisplay { }
+                        if Ui.page == 5: PageAnim { }
+                        if Ui.page == 6: PageIdle { }
+                        if Ui.page == 7: PageAudio { }
+                        if Ui.page == 8: PageTimer { }
+                        if Ui.page == 9: PageKeys { }
+                        if Ui.page == 10: PageSecurity { }
+                        if Ui.page == 11: PageLogs { }
+                        if Ui.page == 12: PageSystem { }
+                    }
+                }
+            }
+        }
+    }
+    if Ui.toast != "": Rectangle {
+        y: parent.height - self.height - 28px; width: tt.preferred-width; height: tt.preferred-height; border-radius: 8px;
+        background: Ui.toast-kind == 2 ? #b4283f : C.toast; drop-shadow-blur: 20px; drop-shadow-color: #0f3d2e40; drop-shadow-offset-y: 6px;
+        tt := HorizontalLayout { padding: 13px; padding-left: 22px; padding-right: 22px; Text { text: Ui.toast; color: white; font-size: 13.5px; max-width: 720px; wrap: word-wrap; } }
+    }
+}
+
+export component LoginBox inherits Rectangle {
+    background: #0d231c59;
+    init => { Palette.color-scheme = C.dark ? ColorScheme.dark : ColorScheme.light; pw.focus(); }
+    TouchArea { }
+    Rectangle { width: 380px; height: lb.preferred-height; background: C.card; border-radius: 14px; border-width: 1px; border-color: C.line;
+        drop-shadow-blur: 60px; drop-shadow-color: #0d231c40; drop-shadow-offset-y: 16px;
+        lb := VerticalLayout { padding: 28px; spacing: 14px;
+            HorizontalLayout { spacing: 12px;
+                Image { source: @image-url("../assets/icon.png"); width: 36px; height: 36px; }
+                VerticalLayout { alignment: center; Text { text: "Вход администратора"; color: C.text; font-size: 18px; font-weight: 600; } Text { text: "Smart Price Display"; color: C.dim; font-size: 12px; } }
+            }
+            pw := LineEdit { input-type: password; placeholder-text: "Пароль"; accepted(s) => { Ui.act("login", s); self.text = ""; } edited => { Ui.login-error = ""; } }
+            if Ui.login-error != "": Text { text: Ui.login-error; color: C.bad; wrap: word-wrap; font-size: 13px; }
+            GridLayout { spacing: 8px;
+                for d[i] in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "←", "0", "Войти"]: Button {
+                    row: floor(i / 3); col: mod(i, 3); height: 44px; text: d; primary: d == "Войти";
+                    clicked => { if (d == "Войти") { Ui.act("login", pw.text); pw.text = ""; } else if (d == "←") { pw.text = ""; } else { pw.text = pw.text + d; } }
+                } }
+            Button { text: "Отмена"; clicked => { Ui.act("login-cancel", ""); } }
+        }
+    }
+}

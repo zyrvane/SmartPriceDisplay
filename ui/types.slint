@@ -1,0 +1,100 @@
+// Структуры настроек. Они же — формат файла settings.json (через serde).
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct ServerCfg {
+    server: string, base: string, login: string,
+    https: bool, insecure_tls: bool, timeout_s: int,
+    lookup: int,          // 0 — штрихкод, затем код; 1 — только штрихкод; 2 — только код
+    upc_variants: bool, check_s: int,
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct PriceCfg {
+    mode: int,            // 0 — первая от сервера; 1 — по категории; 2 — по номеру магазина
+    category: string, store: string, fallback_first: bool,
+    show_extra: bool, extra_filter: string, show_price_name: bool,
+    currency: string, unit: string, decimals: int,
+    show_remains: bool, hide_zero: bool, remain_filter: string, remain_sort: int, max_rows: int,
+    weight_on: bool, weight_prefix: string, weight_code_len: int, weight_strip_zero: bool,
+    cache_on: bool, cache_hours: int,
+    compare_on: bool, compare_category: string,   // скидка: сравнение с обычной ценой
+    low_stock: int,                               // «мало» при остатке не больше
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct ScannerCfg {
+    hid_on: bool, hid_device: string, hid_gap_ms: int, manual_on: bool,
+    suffix: int,          // 0 — авто; 1 — Enter; 2 — Tab; 3 — без суффикса
+    strip_prefix: string, strip_suffix: string, min_len: int, max_len: int, check_ean: bool, dedup_ms: int,
+    serial_on: bool, serial_ports: string, baud: int, data_bits: int, parity: int,
+    tcp_on: bool, tcp_mode: int, tcp_host: string, tcp_port: int,
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct DisplayCfg {
+    lang: int, font: string, auto_scale: bool, scale: float,
+    bg1: color, bg2: color, card: color, card_on: bool, radius: int,
+    name_color: color, price_color: color, info_color: color, accent: color,
+    name_size: int, price_size: int, currency_size: int, info_size: int,
+    name_weight: int, price_weight: int, line_height: float,
+    align: int, valign: int, margin: int, gap: int, price_first: bool,
+    show_logo: bool, logo_pct: int, logo_pos: int,
+    show_barcode: bool, show_hint: bool, hint: string, show_timer: bool,
+    photo_on: bool, photo_dir: string,
+    store_name: string, show_topbar: bool,
+    dark: bool,                                   // тёмная тема экрана (стекло и подложки темнее)
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct AnimCfg {
+    on: bool, speed: float, dir: int,      // 0 снизу, 1 сверху, 2 слева, 3 справа
+    name_fx: int, name_ms: int, name_delay: int,   // 0 нет, 1 fade, 2 zoom, 3 slide, 4 комбинированный
+    price_fx: int, price_ms: int, price_delay: int,
+    info_fx: int, info_ms: int, info_delay: int,
+    count_up: bool, count_ms: int, glow: bool,
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct IdleCfg {
+    mode: int,            // 0 — стандартная заставка; 1 — реклама
+    image_s: int, fade_ms: int, fit: int, bg: color,
+    volume: int, muted: bool, resume: bool,
+    show_logo: bool, logo_pct: int, logo_pos: int, show_hint: bool, show_clock: bool,
+    multilang: bool,                              // подсказка по очереди на трёх языках
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct AudioCfg {
+    on: bool, lang: int, voice: string, rate: int, volume: int,
+    say_name: bool, say_price: bool, say_errors: bool, pause_ms: int, expand: bool,
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct TimerCfg {
+    show_s: int, error_s: int, delay_ms: int, auto_return: bool, extend: bool, wait_speech: bool,
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct HotkeyCfg {
+    settings: string, lock: string, fullscreen: string, test: string, restart: string, quit: string,
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct SystemCfg {
+    fullscreen: bool, topmost: bool, kiosk: bool, no_sleep: bool, hide_cursor: bool,
+    monitor: int, renderer: int, log_days: int, autolock_min: int, update_url: string,
+    night_on: bool, night_from: string, night_to: string, night_level: int,   // ночной режим
+    status_on: bool, status_port: int,             // сетевой мониторинг
+    update_auto: bool, update_install: bool,       // обновления через GitHub
+    panel_theme: int,                              // 0 светлая, 1 тёмная, 2 как экран
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct Cfg {
+    server: ServerCfg, price: PriceCfg, scanner: ScannerCfg, display: DisplayCfg,
+    anim: AnimCfg, idle: IdleCfg, audio: AudioCfg, timer: TimerCfg, hotkeys: HotkeyCfg, system: SystemCfg,
+}
+@rust-attr(derive(serde::Serialize, serde::Deserialize))
+export struct MediaItem { path: string, video: bool, on: bool, seconds: int }
+
+export struct Row { label: string, value: string, dim: bool }
+// kind: 0 цена, 1 в наличии, 2 мало, 3 нет
+export struct Tile { label: string, value: string, kind: int }
+// state: 0 ожидает, 1 выполняется, 2 успешно, 3 предупреждение, 4 ошибка
+export struct Diag { name: string, detail: string, state: int }
+export struct ProductData {
+    name: string, price: string, currency: string, unit: string, chip: string,
+    old-price: string, discount: string,
+    code: string, note: string, stale: string, tiles: [Tile],
+    photo: image, has-photo: bool,
+}
+export struct LogRow { time: string, level: int, text: string }
