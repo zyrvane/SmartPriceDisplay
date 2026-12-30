@@ -18,23 +18,30 @@ pub struct Assembler {
     /// Начало последнего непрерывного быстрого фрагмента.
     seg: usize,
     last: Option<Instant>,
+    /// Длина текущей быстрой очереди символов.
+    run: usize,
     typing_shown: bool,
 }
 
 const IDLE: Duration = Duration::from_millis(200);
 const MANUAL_TIMEOUT: Duration = Duration::from_secs(8);
+/// Заминка сканера посреди кода (нагрузка, Bluetooth): быструю очередь до неё не отбрасываем.
+const STALL: Duration = Duration::from_millis(1500);
+/// Человек не успеет нажать клавишу и поднести товар к сканеру быстрее.
+const HUMAN: Duration = Duration::from_millis(250);
 
 impl Assembler {
     pub fn new(c: &ScannerCfg) -> Self {
         Assembler {
             gap: Duration::from_millis(c.hid_gap_ms as u64), min: c.min_len.max(1) as usize, suffix: c.suffix, manual: c.manual_on,
-            device: String::new(), text: String::new(), seg: 0, last: None, typing_shown: false,
+            device: String::new(), text: String::new(), seg: 0, last: None, run: 0, typing_shown: false,
         }
     }
     pub fn clear(&mut self) {
         self.text.clear();
         self.seg = 0;
         self.last = None;
+        self.run = 0;
         self.typing_shown = false;
     }
     fn finish(&mut self) -> Option<Out> {
@@ -56,8 +63,17 @@ impl Assembler {
         match key {
             Key::Char(c) => {
                 if self.text.len() > 256 { self.clear() }
-                if self.last.is_some_and(|l| now - l > self.gap) {
-                    if self.manual { self.seg = self.text.len() } else { self.clear() }
+                match self.last.map(|l| now - l) {
+                    Some(d) if d > self.gap => {
+                        // До паузы была быстрая очередь — это тот же штрихкод, сканер просто запнулся.
+                        let stall = (self.run >= 2 && d < STALL) || d < HUMAN;
+                        if !stall {
+                            if self.manual { self.seg = self.text.len() } else { self.clear() }
+                        }
+                        self.run = 1;
+                    }
+                    Some(_) => self.run += 1,
+                    None => self.run = 1,
                 }
                 self.text.push(c);
                 self.last = Some(now);
@@ -129,6 +145,27 @@ mod tests {
         typ(&mut a, &mut t, "4780001234567", 5);
         assert_eq!(a.push("d", Key::Enter, t), Some(Out::Scan("4780001234567".into())));
         assert_eq!(a.push("d", Key::Enter, t), None);
+    }
+    #[test]
+    fn scanner_stall_keeps_whole_code() {
+        let mut t = Instant::now();
+        let mut a = asm(0, true);
+        typ(&mut a, &mut t, "478000", 5);
+        t += Duration::from_millis(700); // заминка посреди кода
+        typ(&mut a, &mut t, "1234567", 5);
+        assert_eq!(a.push("d", Key::Enter, t), Some(Out::Scan("4780001234567".into())));
+        // без ручного ввода — так же
+        let mut a = asm(0, false);
+        typ(&mut a, &mut t, "40063", 5);
+        t += Duration::from_millis(400);
+        typ(&mut a, &mut t, "81333931", 5);
+        assert_eq!(a.push("d", Key::Enter, t), Some(Out::Scan("4006381333931".into())));
+        // человек медленно набрал две цифры, потом сканер — берём только код сканера
+        let mut a = asm(0, true);
+        typ(&mut a, &mut t, "12", 400);
+        t += Duration::from_millis(900);
+        typ(&mut a, &mut t, "4780001234567", 5);
+        assert_eq!(a.push("d", Key::Enter, t), Some(Out::Scan("4780001234567".into())));
     }
     #[test]
     fn no_suffix_by_timeout() {

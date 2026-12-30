@@ -1,15 +1,15 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "date": "2026-12-30",
-  "notes": "Тёмная тема экрана («Тёмный нефрит», «Графит») и тёмная панель настроек.",
+  "notes": "Исправлено: при заминке сканера посреди кода терялось начало штрихкода.",
   "setup": {
     "url": "https://zyrvane.github.io/SmartPriceDisplay/download/SmartPriceDisplay_Setup.exe",
-    "sha256": "e28fc2c7cf2ce427375661ee19c6ac799e692d55733f7f406cee2a68c98ca229",
-    "size": 10090510
+    "sha256": "3c0ed3f79503b4c27dcbacb5690395057ef01e9256a0e4701f80f5d24fd2b549",
+    "size": 10090513
   },
   "portable": {
     "url": "https://zyrvane.github.io/SmartPriceDisplay/download/SmartPriceDisplay_Portable.zip",
-    "sha256": "b7c1a0a7a5bfca37d39e6fdbe2c3ab2eb55f7f0fe4d96d28a4edef7c96f8166c",
-    "size": 11772929
+    "sha256": "b276367de8eda4bd99d4be59dd720b73622a058e0749cb23fc809da7eafb4344",
+    "size": 11772341
   }
 }

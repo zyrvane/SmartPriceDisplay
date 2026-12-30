@@ -1,6 +1,6 @@
 ; Smart Price Display — установщик (Inno Setup 6.7)
 ; Сборка: ISCC.exe installer\setup.iss   (перед этим — cargo build --release)
-#define Ver "1.1.0"
+#define Ver "1.1.1"
 #ifndef Exe
   #define Exe "..\target\release\SmartPriceDisplay.exe"
 #endif
