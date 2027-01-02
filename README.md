@@ -25,7 +25,6 @@
 - Анимация появления, счётчик цены, блик по стеклу. Всё это не задерживает следующий скан.
 - Надписи на русском, узбекском и английском. В режиме ожидания подсказка звучит на всех трёх языках по очереди.
 - Реклама в режиме ожидания: фото и видео через Media Foundation. Есть логотип, часы и ночной режим по расписанию.
-- Озвучивание названия и цены через голоса Windows (SAPI 5).
 
 **Сканеры**: USB и Bluetooth в режиме клавиатуры (через Raw Input, ввод других программ не перехватывается), COM, RS232, Bluetooth SPP и TCP/IP. Есть фильтр повторов и проверка EAN/UPC.
 
@@ -65,7 +64,7 @@ python tests/mock_1c.py
 Адрес `127.0.0.1:8088`, база `test`, логин и пароль `demo`, штрихкод `4780001234567`.
 
 ## Технологии
-Rust 2021, Slint 1.19, Tokio, Reqwest, SQLite (rusqlite), windows-rs: Raw Input, DPAPI, SAPI, Media Foundation и Direct3D 11. Установщик — Inno Setup. Встроенный шрифт Inter (SIL OFL).
+Rust 2021, Slint 1.19, Tokio, Reqwest, SQLite (rusqlite), windows-rs: Raw Input, DPAPI, Media Foundation и Direct3D 11. Установщик — Inno Setup. Встроенный шрифт Inter (SIL OFL).
 
 ## Лицензия
 MIT. Интерфейс построен на Slint по лицензии Royalty-free 2.0: значок Slint в разделе «Обзор» убирать нельзя.

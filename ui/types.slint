@@ -57,13 +57,8 @@ export struct IdleCfg {
     multilang: bool,                              // подсказка по очереди на трёх языках
 }
 @rust-attr(derive(serde::Serialize, serde::Deserialize))
-export struct AudioCfg {
-    on: bool, lang: int, voice: string, rate: int, volume: int,
-    say_name: bool, say_price: bool, say_errors: bool, pause_ms: int, expand: bool,
-}
-@rust-attr(derive(serde::Serialize, serde::Deserialize))
 export struct TimerCfg {
-    show_s: int, error_s: int, delay_ms: int, auto_return: bool, extend: bool, wait_speech: bool,
+    show_s: int, error_s: int, delay_ms: int, auto_return: bool, extend: bool,
 }
 @rust-attr(derive(serde::Serialize, serde::Deserialize))
 export struct HotkeyCfg {
@@ -81,7 +76,7 @@ export struct SystemCfg {
 @rust-attr(derive(serde::Serialize, serde::Deserialize))
 export struct Cfg {
     server: ServerCfg, price: PriceCfg, scanner: ScannerCfg, display: DisplayCfg,
-    anim: AnimCfg, idle: IdleCfg, audio: AudioCfg, timer: TimerCfg, hotkeys: HotkeyCfg, system: SystemCfg,
+    anim: AnimCfg, idle: IdleCfg, timer: TimerCfg, hotkeys: HotkeyCfg, system: SystemCfg,
 }
 @rust-attr(derive(serde::Serialize, serde::Deserialize))
 export struct MediaItem { path: string, video: bool, on: bool, seconds: int }

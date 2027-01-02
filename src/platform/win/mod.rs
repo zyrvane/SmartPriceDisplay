@@ -1,6 +1,5 @@
 //! Интеграция с Windows.
 pub mod input;
-pub mod tts;
 pub mod video;
 mod watchdog;
 pub use input::{set_kiosk, start_input};

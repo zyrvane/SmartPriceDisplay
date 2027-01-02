@@ -70,11 +70,7 @@ impl Default for Settings {
                 mode: 0, image_s: 8, fade_ms: 700, fit: 0, bg: rgb(0xffffff), volume: 40, muted: false, resume: true,
                 show_logo: true, logo_pct: 16, logo_pos: 0, show_hint: true, show_clock: true, multilang: true,
             },
-            audio: AudioCfg {
-                on: true, lang: 0, voice: "".into(), rate: 0, volume: 90,
-                say_name: true, say_price: true, say_errors: false, pause_ms: 350, expand: true,
-            },
-            timer: TimerCfg { show_s: 12, error_s: 5, delay_ms: 0, auto_return: true, extend: true, wait_speech: true },
+            timer: TimerCfg { show_s: 12, error_s: 5, delay_ms: 0, auto_return: true, extend: true },
             hotkeys: HotkeyCfg {
                 settings: "Ctrl+Alt+S".into(), lock: "Ctrl+Alt+L".into(), fullscreen: "Ctrl+Alt+F".into(),
                 test: "Ctrl+Alt+T".into(), restart: "Ctrl+Alt+R".into(), quit: "Ctrl+Alt+Q".into(),
@@ -156,8 +152,6 @@ impl Settings {
         c.idle.image_s = c.idle.image_s.clamp(1, 3600);
         c.idle.logo_pct = c.idle.logo_pct.clamp(5, 50);
         c.idle.volume = c.idle.volume.clamp(0, 100);
-        c.audio.volume = c.audio.volume.clamp(0, 100);
-        c.audio.rate = c.audio.rate.clamp(-10, 10);
         c.timer.show_s = c.timer.show_s.clamp(1, 300);
         c.timer.error_s = c.timer.error_s.clamp(1, 60);
         c.timer.delay_ms = c.timer.delay_ms.clamp(0, 30_000);

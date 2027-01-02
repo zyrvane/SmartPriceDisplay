@@ -19,7 +19,7 @@ cargo build --release
 | `src/scanner` | Scanner Manager: HID, COM/SPP, TCP |
 | `src/media` | фото, видео, фон |
 | `src/audio` | текст прописью (рус/узб/англ), очередь речи |
-| `src/platform/win` | Raw Input, DPAPI, SAPI, Media Foundation, сторож, автозапуск |
+| `src/platform/win` | Raw Input, DPAPI, Media Foundation, сторож, автозапуск |
 | `src/settings`, `src/database` | настройки, профили; SQLite: журнал и кэш |
 | `src/app.rs`, `ui/` | логика экранов и интерфейс Slint |
 

@@ -1,9 +1,8 @@
-//! Приложение: связывает сканеры, сервер, экран, озвучку и панель администратора.
+//! Приложение: связывает сканеры, сервер, экран и панель администратора.
 //! Всё состояние живёт в главном потоке; другие потоки обращаются к нему через `on_ui`.
 use crate::api::client::Client;
 use crate::api::models::{ApiError, Product, ProductPrice};
 use crate::api::price::{self, MainPrice};
-use crate::audio::{speech::{Phrase, Speech}, text};
 use crate::database::Db;
 use crate::media::{image as img, video::{FRAME_BUSY, VCmd, VEvent, Video}};
 use crate::platform::{self, InputEvent, EXIT_QUIT, EXIT_RESTART};
@@ -98,7 +97,6 @@ pub struct App {
     win: slint::Weak<MainWindow>,
     dir: PathBuf,
     db: Db,
-    speech: Speech,
     video: Video,
     rt: tokio::runtime::Handle,
     st: RefCell<State>,
@@ -115,7 +113,6 @@ pub struct App {
     marker: RefCell<Option<PathBuf>>,
     software: bool,
     dialog: Cell<bool>,
-    speak_wait: Cell<bool>,
 }
 
 impl App {
@@ -129,14 +126,14 @@ impl App {
         let client = { let _g = rt.enter(); Client::new(&s.cfg.server, s.server_password()) };
         let now = Instant::now();
         let app = Rc::new(App {
-            win: win.as_weak(), dir, db, speech: Speech::start(), video, rt,
+            win: win.as_weak(), dir, db, video, rt,
             st: RefCell::new(State {
                 media: s.media.clone(), logo: s.logo.clone(), s, client, seq: 0, task: None, shown_code: String::new(), task_code: String::new(), hide_at: None,
                 total: Duration::ZERO, anim_from: now, price: 0.0, pending: String::new(), tries: 0, locked_until: None, activity: now,
                 preview_idle: false, toast_until: None, scan_log: vec![], online: None,
             }),
             idle: Default::default(), anim: Timer::default(), last_frame: Cell::new(now), ticker: Timer::default(), pulse: Cell::new(now), upd: Default::default(), slow: Cell::new(now), lang_turn: Cell::new((now, 0)), beat: Cell::new(now), started: now,
-            marker: RefCell::new(Some(marker)), software, dialog: Cell::new(false), speak_wait: Cell::new(false),
+            marker: RefCell::new(Some(marker)), software, dialog: Cell::new(false),
         });
         APP.with(|a| { let _ = a.set(app.clone()); });
 
@@ -363,7 +360,6 @@ impl App {
             st.shown_code.clear();
             (st.seq, st.client.clone())
         };
-        self.speech.stop();
         // Экран поиска — только если сервер отвечает не мгновенно, чтобы не мигать.
         Timer::single_shot(Duration::from_millis(if scr == IDLE { 150 } else { 350 }), move || APP.with(|a| { if let Some(a) = a.get() {
             if a.st.borrow().seq == seq && a.st.borrow().task.is_some() {
@@ -420,7 +416,7 @@ impl App {
                 self.db.scan(&code, &source, &format!("{}: {sum}", p.name), ms, 1);
                 self.set_online(stale.is_none());
                 self.st.borrow_mut().shown_code = code.clone();
-                self.show_product(&p, &code, kg, stale, &c, true);
+                self.show_product(&p, &code, kg, stale, &c);
             }
             Err(e) => {
                 self.db.scan(&code, &source, &e.admin_text(), ms, if matches!(e, ApiError::NotFound(_)) { 0 } else { 2 });
@@ -432,10 +428,6 @@ impl App {
                 if scr == ERROR { self.db.log(2, &e.admin_text()) }
                 if matches!(e, ApiError::Unreachable) { self.set_online(false) }
                 self.message(scr, title, sub, &code);
-                if c.audio.on && c.audio.say_errors {
-                    let t = match scr { NOT_FOUND => tr::not_found(c.audio.lang), _ => tr::offline(c.audio.lang) };
-                    self.say(vec![t.into()], &c.audio);
-                }
             }
         }
     }
@@ -450,7 +442,7 @@ impl App {
         self.arm(self.view().timer.error_s);
     }
 
-    fn show_product(self: &Rc<Self>, p: &Product, code: &str, kg: Option<f64>, stale: Option<i64>, c: &Cfg, speak: bool) {
+    fn show_product(self: &Rc<Self>, p: &Product, code: &str, kg: Option<f64>, stale: Option<i64>, c: &Cfg) {
         let win = self.w();
         let ui = win.global::<Ui>();
         let l = c.display.lang;
@@ -508,18 +500,6 @@ impl App {
                 }
             }) });
         }
-        if speak && c.audio.on {
-            let a = &c.audio;
-            let mut parts = vec![];
-            if a.say_name { parts.push(format!("{}.", text::name(&p.name, a.lang, a.expand).trim_end_matches('.'))) }
-            if a.say_price && main.is_some() { parts.push(format!("{} — {}.", text::price_intro(a.lang), text::price(val, cur, a.lang))) }
-            self.say(parts, a);
-        }
-    }
-
-    fn say(&self, parts: Vec<String>, a: &AudioCfg) {
-        self.speak_wait.set(true);
-        self.speech.say(Phrase { parts, pause_ms: a.pause_ms, voice: a.voice.to_string(), lang: a.lang, rate: a.rate, volume: a.volume });
     }
 
     /// Запоминает новые категории цен, чтобы предложить их в настройках.
@@ -810,9 +790,7 @@ impl App {
         let (hide, total) = { let st = self.st.borrow(); (st.hide_at, st.total) };
         if let Some(h) = hide {
             if now >= h {
-                // Не прерываем речь на полуслове, но не дольше 60 секунд сверх времени показа.
-                let wait = self.view().timer.wait_speech && self.speak_wait.get() && self.speech.busy() && now - h < Duration::from_secs(60);
-                if !wait { self.speak_wait.set(false); self.show_idle() }
+                self.show_idle()
             } else if ui.get_cfg().display.show_timer {
                 ui.set_progress((h - now).as_secs_f32() / total.as_secs_f32().max(0.1));
             }
@@ -825,10 +803,6 @@ impl App {
         };
         if toast { self.st.borrow_mut().toast_until = None; ui.set_toast("".into()) }
         if lock { self.db.log(0, "Панель закрыта по бездействию"); self.close_panel() }
-        if ui.get_panel() && ui.get_page() == 7 {
-            let e: SharedString = self.speech.error.lock().unwrap().as_str().into();
-            if ui.get_tts_error() != e { ui.set_tts_error(e) }
-        }
     }
 
     fn toast(&self, kind: i32, t: &str) {
@@ -882,7 +856,6 @@ impl App {
         let win = self.w();
         let ui = win.global::<Ui>();
         if ui.get_screen() != IDLE { self.show_idle() }
-        self.speech.stop();
         self.idle_pause();
         self.st.borrow_mut().activity = Instant::now();
         if !ui.get_panel() {
@@ -904,7 +877,6 @@ impl App {
         let win = self.w();
         let ui = win.global::<Ui>();
         if ui.get_preview() { self.preview_end() }
-        self.speech.stop();
         ui.set_panel(false);
         ui.set_login(false);
         self.revert();
@@ -928,7 +900,6 @@ impl App {
         ui.set_known_prices(model(s.known_prices.iter().map(SharedString::from).collect()));
         self.load_logo(&s.logo);
         self.sync_media();
-        self.sync_voices();
     }
     fn sync_media(&self) {
         let win = self.w();
@@ -936,16 +907,6 @@ impl App {
         let st = self.st.borrow();
         ui.set_media(model(st.media.iter().map(|m| MediaItem { path: file_name(&m.path).into(), ..m.clone() }).collect()));
         ui.set_media_dirty(st.media != st.s.media || st.logo != st.s.logo);
-    }
-    fn sync_voices(&self) {
-        let win = self.w();
-        let ui = win.global::<Ui>();
-        let v = self.speech.voices.lock().unwrap().clone();
-        let mut names = vec![SharedString::from("Автоматически по языку")];
-        names.extend(v.iter().map(|v| SharedString::from(format!("{}{}", v.name, match v.lang { 0 => " (рус)", 1 => " (узб)", 2 => " (англ)", _ => "" }))));
-        ui.set_voices(model(names));
-        let id = ui.get_d().audio.voice;
-        ui.set_voice_index(v.iter().position(|v| v.id == id.as_str()).map_or(0, |i| i as i32 + 1));
     }
 
     fn refresh_page(&self, page: i32) {
@@ -962,9 +923,6 @@ impl App {
                     row("Главная цена", match c.price.mode { 1 => format!("категория «{}»", c.price.category), 2 => format!("магазин {}", c.price.store), _ => "первая от сервера".into() }, false),
                 ];
                 if let Some(m) = scanner_now() { v.extend(m.status().into_iter().map(|(a, b)| { let bad = b.contains("нет связи") || b.contains("потеряна") || b.contains("занят"); row(format!("Сканер: {a}"), b, bad) })) }
-                let voices = self.speech.voices.lock().unwrap().clone();
-                let voice = crate::audio::speech::pick(&voices, &c.audio.voice, c.audio.lang).map(|v| v.name.clone());
-                v.push(row("Голос", if !c.audio.on { "озвучивание выключено".to_string() } else { voice.clone().unwrap_or("нет голоса для выбранного языка".into()) }, c.audio.on && voice.is_none()));
                 v.push(row("Автозапуск", if platform::autostart() { "включён" } else { "выключен" }, false));
                 let up = self.started.elapsed().as_secs();
                 v.push(row("Работает без перерыва", format!("{} ч {} мин", up / 3600, up / 60 % 60), false));
@@ -988,9 +946,8 @@ impl App {
                 ui.set_missing(model(self.db.missing(30, 8).into_iter().map(|(c, n, t)| row(c, format!("{n} раз, последний {}", when(t)), false)).collect()));
             }
             3 => ui.set_ports(model(scanner::serial::list().into_iter().map(|(a, b)| row(a, b, false)).collect())),
-            7 => self.sync_voices(),
-            11 => ui.set_logs(model(self.db.recent(200).into_iter().map(|(t, level, text)| LogRow { time: when(t).into(), level, text: text.into() }).collect())),
-            12 => {
+            10 => ui.set_logs(model(self.db.recent(200).into_iter().map(|(t, level, text)| LogRow { time: when(t).into(), level, text: text.into() }).collect())),
+            11 => {
                 ui.set_autostart(platform::autostart());
                 ui.set_profiles(model(settings::profiles(&self.dir).into_iter().map(SharedString::from).collect()));
                 let mut m: Vec<SharedString> = platform::monitors().iter().enumerate().map(|(i, m)| format!("{}: {}×{}{}", i + 1, m.w, m.h, if m.primary { " (основной)" } else { "" }).into()).collect();
@@ -1071,7 +1028,7 @@ impl App {
             if c.price.mode == 2 { prices.swap(0, 2); c.price.mode = 0 }
             let p = Product { name: "Молоко пастеризованное 3.2% 1л".into(), code: Some("1234".into()), prices, barcodes: vec![],
                 remains: vec![crate::api::models::ProductRemain { location: "Магазин F-12".into(), quantity: 24.0 }, crate::api::models::ProductRemain { location: "Магазин F-3".into(), quantity: 7.0 }] };
-            self.show_product(&p, "4780001234567", None, None, &c, true);
+            self.show_product(&p, "4780001234567", None, None, &c);
         }
     }
     fn preview_end(self: &Rc<Self>) {
@@ -1081,7 +1038,6 @@ impl App {
         ui.set_preview(false);
         let s = self.st.borrow().s.clone();
         ui.set_cfg(s.cfg.clone());
-        self.speech.stop();
         if ui.get_screen() != IDLE { self.st.borrow_mut().hide_at = None; self.set_screen(IDLE) }
         let was_idle = std::mem::take(&mut self.st.borrow_mut().preview_idle);
         self.idle_pause();
@@ -1149,21 +1105,6 @@ impl App {
                     ui.set_media_dirty(st.media != st.s.media || st.logo != st.s.logo);
                 }
             },
-            "voice" => {
-                let i = ui.get_voice_index();
-                let id = self.speech.voices.lock().unwrap().get((i - 1).max(0) as usize).filter(|_| i > 0).map(|v| v.id.clone()).unwrap_or_default();
-                let mut d = ui.get_d();
-                d.audio.voice = id.into();
-                ui.set_d(d);
-            }
-            "voices" => { self.speech.refresh(); Timer::single_shot(Duration::from_millis(700), || APP.with(|a| { if let Some(a) = a.get() { a.sync_voices() } })) }
-            "say" => {
-                let d = ui.get_d();
-                let a = &d.audio;
-                let n = match a.lang { 1 => "Sut 1 litr", 2 => "Milk 1 liter", _ => "Молоко 3.2% 1л" };
-                self.say(vec![format!("{}.", text::name(n, a.lang, a.expand)), format!("{} — {}.", text::price_intro(a.lang), text::price(15990.0, &d.price.currency, a.lang))], a);
-            }
-            "say-stop" => self.speech.stop(),
             "admin" => {
                 if arg.chars().count() < 4 { return self.toast(2, "Пароль короче 4 символов") }
                 self.st.borrow_mut().s.admin_hash = settings::hash_password(arg);
@@ -1177,8 +1118,8 @@ impl App {
                 if let Err(e) = platform::set_autostart(arg == "1") { self.toast(2, &format!("Автозапуск не изменён: {e}")) }
                 ui.set_autostart(platform::autostart());
             }
-            "logs" => self.refresh_page(11),
-            "logs-clear" => { self.db.clear_logs(); self.refresh_page(11) }
+            "logs" => self.refresh_page(10),
+            "logs-clear" => { self.db.clear_logs(); self.refresh_page(10) }
             "logs-save" => self.dialog(|d| d.set_file_name("SmartPriceDisplay-журнал.txt").save_file().map(|p| vec![p]), |a, v| {
                 let t: String = a.db.recent(20000).into_iter().map(|(t, l, s)| format!("{}  {}  {s}\r\n", when(t), ["СВЕДЕНИЯ", "ВНИМАНИЕ", "ОШИБКА", "СКАНЕР"][l.clamp(0, 3) as usize])).collect();
                 a.written(std::fs::write(&v[0], format!("\u{feff}{t}")));
@@ -1194,10 +1135,10 @@ impl App {
                 let d = self.dir.join("profiles");
                 let _ = std::fs::create_dir_all(&d);
                 self.written(std::fs::write(d.join(n + ".json"), self.draft().export_json()));
-                self.refresh_page(12);
+                self.refresh_page(11);
             }
             "profile-load" => self.load_draft(std::fs::read_to_string(self.dir.join("profiles").join(settings::safe_name(arg) + ".json")).map_err(|e| e.to_string())),
-            "profile-del" => { let _ = std::fs::remove_file(self.dir.join("profiles").join(settings::safe_name(arg) + ".json")); self.refresh_page(12) }
+            "profile-del" => { let _ = std::fs::remove_file(self.dir.join("profiles").join(settings::safe_name(arg) + ".json")); self.refresh_page(11) }
             "reset" => {
                 // Подключение к серверу при сбросе сохраняем — иначе терминал перестанет работать.
                 let mut s = Settings::default();
@@ -1234,7 +1175,6 @@ impl App {
         self.load_logo(&s.logo);
         { let mut st = self.st.borrow_mut(); st.media = s.media; st.logo = s.logo; }
         self.sync_media();
-        self.sync_voices();
     }
     fn load_draft(&self, r: Result<String, String>) {
         let cur = self.draft();

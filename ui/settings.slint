@@ -158,7 +158,6 @@ component Icon inherits Rectangle {
             "M3 5h18v11H3zM9 20h6M12 16v4",
             "M5 19L15 9M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 12l.7 1.3L21 14l-1.3.7L19 16l-.7-1.3L17 14l1.3-.7z",
             "M4 5h16v14H4zM10 9l5 3-5 3z",
-            "M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11",
             "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 8v4l3 2",
             "M3 6h18v12H3zM7 10h.5M11 10h.5M15 10h.5M8 14h8",
             "M12 3l7 3v5c0 4.5-3 8.3-7 10c-4-1.7-7-5.5-7-10V6z",
@@ -483,24 +482,6 @@ component PageIdle inherits VerticalLayout {
         Sel { label: "Место"; items: ["Слева сверху", "Сверху по центру", "Справа сверху", "Слева снизу", "Снизу по центру", "Справа снизу", "По центру"]; v <=> Ui.d.idle.logo-pos; }
     }
 }
-component PageAudio inherits VerticalLayout {
-    spacing: 22px;
-    Card { title: "Озвучивание";
-        Sw { label: "Озвучивать товар"; v <=> Ui.d.audio.on; }
-        Sel { label: "Язык"; items: ["Русский", "O‘zbekcha", "English"]; v <=> Ui.d.audio.lang; }
-        Sel { label: "Голос"; items: Ui.voices; v <=> Ui.voice-index; selected(s) => { Ui.act("voice", ""); } }
-        if Ui.tts-error != "": Pad { Text { text: Ui.tts-error; color: C.warn; wrap: word-wrap; font-size: 13px; } }
-        if Ui.d.audio.lang == 1: Pad { Note { text: "Встроенного узбекского голоса в Windows нет. Установите бесплатный RHVoice с узбекским голосом (SAPI 5) — он появится в списке."; } }
-        SldI { label: "Скорость"; unit: ""; min: -10; max: 10; v <=> Ui.d.audio.rate; }
-        SldI { label: "Громкость"; unit: "%"; max: 100; v <=> Ui.d.audio.volume; }
-        Sw { label: "Название"; v <=> Ui.d.audio.say-name; }
-        Sw { label: "Цена"; v <=> Ui.d.audio.say-price; }
-        Sw { label: "Сообщать, что товар не найден"; v <=> Ui.d.audio.say-errors; }
-        Sw { label: "Числа и единицы словами"; hint: "3,2% → три целых две десятых процента"; v <=> Ui.d.audio.expand; }
-        Num { label: "Пауза между названием и ценой, мс"; min: 0; max: 5000; step: 50; v <=> Ui.d.audio.pause-ms; }
-        Pad { Btns { Button { text: "Прослушать"; primary: true; clicked => { Ui.act("say", ""); } } Button { text: "Стоп"; clicked => { Ui.act("say-stop", ""); } } Button { text: "Обновить список голосов"; clicked => { Ui.act("voices", ""); } } } }
-    }
-}
 component PageTimer inherits VerticalLayout {
     spacing: 22px;
     Card { title: "Время показа";
@@ -509,7 +490,6 @@ component PageTimer inherits VerticalLayout {
         Sw { label: "Возвращаться в режим ожидания"; v <=> Ui.d.timer.auto-return; }
         Num { label: "Задержка возврата, мс"; min: 0; max: 30000; step: 100; v <=> Ui.d.timer.delay-ms; }
         Sw { label: "Продлевать при повторном сканировании"; hint: "Тот же товар: время начинается заново, без повторной анимации"; v <=> Ui.d.timer.extend; }
-        Sw { label: "Дожидаться конца озвучивания"; v <=> Ui.d.timer.wait-speech; }
     }
 }
 component PageKeys inherits VerticalLayout {
@@ -611,10 +591,10 @@ component PageSystem inherits VerticalLayout {
 
 export component SettingsPanel inherits Rectangle {
     background: C.bg;
-    private property <[string]> names: ["Обзор", "Сервер", "Цены", "Сканер", "Экран", "Анимация", "Ожидание и реклама", "Голос", "Таймер", "Горячие клавиши", "Безопасность", "Журнал", "Система"];
+    private property <[string]> names: ["Обзор", "Сервер", "Цены", "Сканер", "Экран", "Анимация", "Ожидание и реклама", "Таймер", "Горячие клавиши", "Безопасность", "Журнал", "Система"];
     private property <[string]> subs: [
         "Работа терминала за сегодня", "Подключение к HTTP-сервису 1С и диагностика", "Какая цена главная, скидки, наличие", "Приём штрихкодов со всех типов сканеров",
-        "Вид экрана покупателя", "Появление названия, цены и плиток", "Заставка, реклама и логотип", "Голосовое сообщение цены",
+        "Вид экрана покупателя", "Появление названия, цены и плиток", "Заставка, реклама и логотип",
         "Сколько показывать товар", "Сочетания клавиш администратора", "Пароль и режим киоска", "События, ошибки и сканирования", "Запуск, ночной режим, мониторинг, обслуживание"];
     private property <bool> dirty: Ui.d != Ui.saved || Ui.srv-password != "" || Ui.media-dirty;
     property <bool> dk: C.dark;
@@ -634,7 +614,7 @@ export component SettingsPanel inherits Rectangle {
                     }
                 }
                 for n[i] in root.names: VerticalLayout { padding-left: 0;
-                    if i == 4 || i == 8: HorizontalLayout { padding-left: 12px; Text { text: i == 4 ? "ВНЕШНИЙ ВИД" : "СИСТЕМА"; color: C.faint; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; height: 34px; vertical-alignment: bottom; } }
+                    if i == 4 || i == 7: HorizontalLayout { padding-left: 12px; Text { text: i == 4 ? "ВНЕШНИЙ ВИД" : "СИСТЕМА"; color: C.faint; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; height: 34px; vertical-alignment: bottom; } }
                     if i == 0: HorizontalLayout { padding-left: 12px; Text { text: "ОСНОВНОЕ"; color: C.faint; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; height: 22px; vertical-alignment: bottom; } }
                     Rectangle {
                         height: 38px; border-radius: 6px; background: Ui.page == i ? C.nav-sel : (ta.has-hover ? C.nav-hover : transparent);
@@ -673,12 +653,11 @@ export component SettingsPanel inherits Rectangle {
                         if Ui.page == 4: PageDisplay { }
                         if Ui.page == 5: PageAnim { }
                         if Ui.page == 6: PageIdle { }
-                        if Ui.page == 7: PageAudio { }
-                        if Ui.page == 8: PageTimer { }
-                        if Ui.page == 9: PageKeys { }
-                        if Ui.page == 10: PageSecurity { }
-                        if Ui.page == 11: PageLogs { }
-                        if Ui.page == 12: PageSystem { }
+                        if Ui.page == 7: PageTimer { }
+                        if Ui.page == 8: PageKeys { }
+                        if Ui.page == 9: PageSecurity { }
+                        if Ui.page == 10: PageLogs { }
+                        if Ui.page == 11: PageSystem { }
                     }
                 }
             }

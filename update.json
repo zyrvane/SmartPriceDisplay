@@ -1,15 +1,15 @@
 {
-  "version": "1.1.1",
-  "date": "2026-12-30",
-  "notes": "Исправлено: при заминке сканера посреди кода терялось начало штрихкода.",
+  "version": "1.1.2",
+  "date": "2027-01-02",
+  "notes": "Убрана озвучка товара.",
   "setup": {
     "url": "https://zyrvane.github.io/SmartPriceDisplay/download/SmartPriceDisplay_Setup.exe",
-    "sha256": "3c0ed3f79503b4c27dcbacb5690395057ef01e9256a0e4701f80f5d24fd2b549",
-    "size": 10090513
+    "sha256": "1bedbe07717dbb61539736483d071c8d8f3ab155d06a98f8550a2010cc637eab",
+    "size": 10033316
   },
   "portable": {
     "url": "https://zyrvane.github.io/SmartPriceDisplay/download/SmartPriceDisplay_Portable.zip",
-    "sha256": "b276367de8eda4bd99d4be59dd720b73622a058e0749cb23fc809da7eafb4344",
-    "size": 11772341
+    "sha256": "255edf94eb8bfa3858b73ca2fde3d658d625f7ab5efeeb11dc8e470407b1edfb",
+    "size": 11660977
   }
 }

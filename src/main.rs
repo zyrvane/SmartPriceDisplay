@@ -3,7 +3,6 @@
 
 mod api;
 mod app;
-mod audio;
 mod database;
 mod media;
 mod monitor;
